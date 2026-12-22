@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Profile raw data
+        run: python -m nightowl.profile
+
+      - name: Clean + SQL/Python parity gate
+        run: python -m nightowl.clean
+
+      - name: Q1–Q12 + parity gate
+        run: python -m nightowl.questions
+
+      - name: Tests (parity invariants + docs contract)
+        run: python -m pytest -q
+
+      - name: NL-to-SQL harness self-test (no API key)
+        run: python -m nightowl.nl2sql --selftest

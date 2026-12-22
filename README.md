@@ -22,6 +22,19 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 | Live dashboard (thin Streamlit shell) | [`app/dashboard.py`](app/dashboard.py) | — |
 | Build log | [`CHANGELOG.md`](CHANGELOG.md) | — |
 
+## Documentation
+
+Reference docs live in [`docs/`](docs/README.md):
+
+| Document | Read it for |
+| :--- | :--- |
+| [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) | Raw schemas, cleaning rules, every `orders_clean` column, warehouse objects, metric definitions and edge cases |
+| [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) | How cleaning, Q1–Q12, unit economics, the experiment, halo, forecast and NL-to-SQL work; seeds and reproducibility |
+| [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) | Inventory of every calculator and model: inputs, outputs, metrics, intended use, limitations |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Repository tree, data flow, module responsibilities, artifact map, extension guide |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Decision log: judgment calls, alternatives considered, impact on numbers, open business questions |
+| [`docs/TESTING.md`](docs/TESTING.md) | Verification gates, test coverage, docs-consistency checks, CI, known gaps |
+
 ## Headline numbers (all since launch, weeks 9–16, unless noted)
 
 | # | Question | Answer |
@@ -49,8 +62,11 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 
 ```text
 .
-├── README.md · CHANGELOG.md · requirements.txt · .gitignore
+├── README.md · CHANGELOG.md · requirements.txt · .gitignore · pyproject.toml
 ├── context.md · questions.md · implementation_plan.md  # problem spec, verbatim questions, original plan
+├── docs/                     # reference documentation (index: docs/README.md)
+│   ├── README.md · DATA_DICTIONARY.md · METHODOLOGY.md · MODEL_CARD.md
+│   └── ARCHITECTURE.md · DECISIONS.md · TESTING.md
 ├── data/
 │   ├── raw/                  # immutable inputs, tracked: orders.csv, customers.csv, stores.csv, riders.csv,
 │   │                         #   experiment_assignment.csv, cost_sheet.json, cost_rider_by_hour.csv
@@ -73,7 +89,8 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 ├── app/
 │   └── dashboard.py          # thin Streamlit app (reads reports/ + results/ + read-only DuckDB)
 ├── tests/
-│   └── test_parity.py        # pytest gate: audit, cleaning parity, raw facts, Parquet ↔ DuckDB, Q1–Q12
+│   ├── test_parity.py        # pytest gate: audit, cleaning parity, raw facts, Parquet ↔ DuckDB, Q1–Q12
+│   └── test_docs.py          # docs contract: curated numbers ↔ results/*.json, links, commands, index
 ├── reports/                  # human-readable markdown (curated + generated)
 │   ├── answer_table.md · cfo_memo.md · ai_judgment.md · economics.md
 │   ├── experiment.md · halo.md · forecast.md · report.md
@@ -101,8 +118,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m nightowl.forecast      # -> reports/forecast.md, results/forecast.json/.csv
 .\.venv\Scripts\python.exe -m nightowl.report        # -> reports/report.md
 
-# Tests:
-.\.venv\Scripts\python.exe -m pytest -q tests/test_parity.py
+# Tests (all: parity + docs contract):
+.\.venv\Scripts\python.exe -m pytest -q
 
 # Bonus 3 (live Gemini; needs an API key):
 $env:GEMINI_API_KEY = "..."
