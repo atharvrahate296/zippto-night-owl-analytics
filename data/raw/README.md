@@ -7,6 +7,6 @@ India AI Open, Round 2, Data Analyst (Build). These files are the immutable raw 
 - `experiment_assignment.csv` — each customer's group (`free_delivery` or `control`) for the night free-delivery experiment.
 - `cost_sheet.json`, `cost_rider_by_hour.csv` — margin, packaging, night store and rider costs.
 
-The 12 business questions and their definitions are in [`../../questions.md`](../../questions.md); the full problem specification is [`../../context.md`](../../context.md). Column-by-column schemas, cleaning rules and metric definitions are in [`../../docs/DATA_DICTIONARY.md`](../../docs/DATA_DICTIONARY.md).
+The 12 business questions and their definitions are in [`../../questions.md`](../../questions.md); the full problem statement is [`../../docs/problem_statement.md`](../../docs/problem_statement.md); cleaning rules and metric definitions are in [`../../docs/METHODOLOGY.md`](../../docs/METHODOLOGY.md).
 
 v1.1 adds `questions.md` (now at the repo root) and this note; the data files are unchanged from v1.

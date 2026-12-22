@@ -1,8 +1,8 @@
 """tests/test_docs.py — documentation contract: curated docs must match results/*.json.
 
-Run from the repo root:  .venv\\Scripts\\python.exe -m pytest -q tests/test_docs.py
+Run from the repo root:  uv run pytest -q tests/test_docs.py
 Requires results/*.json (committed) and data/processed/cleaning_audit.json + raw_profile.json
-(run `python -m nightowl.run_pipeline` or at least profile + clean + questions first).
+(run `uv run python -m nightowl.run_pipeline` or at least profile + clean + questions first).
 """
 from __future__ import annotations
 
@@ -233,64 +233,6 @@ def test_headline_numbers_match_results(facts: dict) -> None:
             "84,000",
             sel_arrow,
         ],
-        "docs/MODEL_CARD.md": [
-            f"+{pct(freq['lift_pct'])}", f"{freq['welch']['p']:.2e}",
-            f"+{pct(freq['lift_ci95_bootstrap_pct'][0])}", f"+{pct(freq['lift_ci95_bootstrap_pct'][1])}",
-            f"+{pct(conv['lift_pct'])}", f"{conv['p']:.3f}", f"+{pct(aov['lift_pct'])}", f"{aov['welch']['p']:.3f}",
-            money(cm_order["diff"]), money(cm_user["diff"]),
-            f"+{pct(adj['regression_adjusted']['treat_effect_lift_pct'])}",
-            f"+{pct(adj['cuped']['lift_pct'])}",
-            f"+{pct(weekly[0]['lift_pct'])}", f"+{pct(weekly[-1]['lift_pct'])}",
-            f"{abs(ols['inter']['coef']):.4f}", f"{pois['inter']['rate_ratio']:.4f}",
-            pct(overall4["LightGBM"]["WAPE_pct"], 3), pct(overall4["MA14"]["WAPE_pct"], 3),
-            pct(overall4["Ridge"]["WAPE_pct"], 3), pct(overall4["HoltWinters"]["WAPE_pct"], 3),
-            pct(overall4["SeasonalNaive"]["WAPE_pct"], 3),
-            pct(total4["MA14"]["WAPE_pct"], 3), pct(total4["Ridge"]["WAPE_pct"], 3),
-            pct(total4["LightGBM"]["WAPE_pct"], 3),
-            integer(round(facts["fw_total"]["yhat_4wk"])),
-            f"{integer(round(facts['fw_total']['lo80_4wk']))}\u2013{integer(round(facts['fw_total']['hi80_4wk']))}",
-            f"{integer(round(facts['fw_total']['lo95_4wk']))}\u2013{integer(round(facts['fw_total']['hi95_4wk']))}",
-            f"{abs(facts['fw_total']['vs_last_4wk_pct']):.2f}%", "3,552.5",
-            pct(conf["backtest_coverage_80"] * 100, 1), pct(conf["backtest_coverage_95"] * 100, 1),
-            "15/15",
-        ],
-        "docs/DATA_DICTIONARY.md": [
-            integer(profile["checks"]["raw_rows"]["actual"]),
-            integer(profile["checks"]["app_rows"]["actual"]),
-            integer(profile["checks"]["legacy_pos_rows"]["actual"]),
-            integer(profile["checks"]["status_DELIVERED"]["actual"]),
-            integer(profile["checks"]["status_REFUNDED"]["actual"]),
-            integer(profile["checks"]["status_CANCELLED"]["actual"]),
-            integer(profile["checks"]["test_rows"]["actual"]),
-            integer(profile["checks"]["unique_order_ids"]["actual"]),
-            integer(profile["checks"]["duplicated_order_ids"]["actual"]),
-            integer(profile["checks"]["exact_duplicate_rows"]["actual"]),
-            f"{integer(spine['spine_rows'])}",
-            money(spine["store_night_cost_total"], decimals=0),
-            money(spine["store_night_cost_total"] / 4, decimals=0),
-            integer(q["q01"][0]["delivered_orders"]),
-            integer(audit["parity"]["n_rows_sql"]),
-            integer(q["q03"][0]["night_orders"]),
-            "335,647", "340,249",
-        ],
-        "docs/DECISIONS.md": [
-            "3,702", "917", "900", "102,224", "335,647",
-            integer(spine["spine_rows"]), money(spine["store_night_cost_total"], decimals=0),
-            money(spine["store_night_cost_total"] / 4, decimals=0),
-            num(be["night_breakeven_orders_per_store_night"]),
-            num(be["night_current_orders_per_store_night"]),
-            money(be["night_breakeven_aov"]), money(q4["night"]),
-            money(be["night_breakeven_delivery_fee_per_order"]),
-            money(q6["night"]["cm_per_order"]), money(q6["day"]["cm_per_order"], signed=True),
-            f"+{pct(freq['lift_pct'])}", f"+{pct(adj['regression_adjusted']['treat_effect_lift_pct'])}",
-            f"+{pct(adj['cuped']['lift_pct'])}",
-            f"+{pct(halo['verdict']['did_day_orders_pp'])}", "0.002", "0.97",
-            pct(overall4["LightGBM"]["WAPE_pct"]), pct(overall4["MA14"]["WAPE_pct"]),
-            pct(overall4["Ridge"]["WAPE_pct"]), pct(overall4["HoltWinters"]["WAPE_pct"]),
-            pct(overall4["SeasonalNaive"]["WAPE_pct"]),
-            pct(total4["MA14"]["WAPE_pct"]), pct(total4["LightGBM"]["WAPE_pct"]),
-            integer(round(facts["fw_total"]["yhat_4wk"])),
-        ],
     }
 
     checks["reports/cfo_memo.md"].append(f"\u20b9{wf_night['night_store_cost'] / 1e5:.1f} L")
@@ -358,11 +300,24 @@ def test_commands_and_modules_exist() -> None:
     assert not missing, "Documented commands reference missing modules/paths:\n  " + "\n  ".join(missing)
 
 
-def test_docs_index_and_generated_reports() -> None:
-    index = read("docs/README.md")
-    pages = sorted(p.name for p in (ROOT / "docs").glob("*.md") if p.name != "README.md")
-    missing = [name for name in pages if name not in index]
-    assert not missing, f"docs/README.md index does not list: {missing}"
+def test_docs_folder_is_submission_scoped() -> None:
+    # The docs folder is kept to submission-essential references only.
+    pages = sorted(p.name for p in (ROOT / "docs").glob("*.md"))
+    assert pages == ["METHODOLOGY.md", "problem_statement.md"], f"unexpected docs pages: {pages}"
+
+    # Official brief is preserved verbatim: key sections and the 12 questions must be present.
+    brief = read("docs/problem_statement.md")
+    for phrase in (
+        "Zippto Night Owl: are late-night orders making or losing money?",
+        "launched midnight-to-4 AM delivery in 4 cities 8 weeks ago",
+        "How many delivered orders are there after cleaning (all 16 weeks)?",
+        "Experiment: night orders per assigned user in the free-delivery and control groups since launch, and the % lift.",
+        "M1 Data quality:",
+        "M7 AI judgment:",
+        "Do night users order more during the day too? A 4-week night demand forecast. An \"ask the data\" chat.",
+        "Evaluation checklist",
+    ):
+        assert phrase in brief, f"docs/problem_statement.md is missing official text: {phrase!r}"
 
     generated = {
         "reports/answer_table.md": "nightowl/questions.py",

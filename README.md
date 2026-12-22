@@ -11,7 +11,7 @@ Did Zippto's late-night **Night Owl** pilot (00:00–04:00 IST, launched 28 Sept
 | **Verdict** | Conditional-Go — halve the night-store footprint, replace blanket free delivery with targeted / minimum-basket waivers, gate at week 20 |
 | **Data** | 340,249 raw orders → 335,647 cleaned rows, 4 cities, 16 weeks (weeks 9–16 since launch) |
 | **Experiment** | 42,000 assigned users: 21,098 `free_delivery` vs 20,902 `control`, intent-to-treat |
-| **Stack** | Python 3.11 · DuckDB · pandas · statsmodels · scikit-learn · LightGBM · Streamlit |
+| **Stack** | uv · Python 3.11 · DuckDB · pandas · statsmodels · scikit-learn · LightGBM · Streamlit |
 | **Quality gates** | SQL ≡ Python parity on cleaning + Q1–Q12 · 11 pytest checks · docs ↔ results contract · CI |
 | **Public report** | [`reports/report.md`](reports/report.md) (CFO memo + answer table + method appendix) |
 
@@ -58,7 +58,7 @@ All figures are since launch (weeks 9–16, 28 Sep – 22 Nov 2026) unless noted
 | :--- | :--- | :--- |
 | **1 — Daytime halo & cannibalisation** | **No halo, no cannibalisation.** Experimental DiD on daytime orders/user **+1.15% (p = 0.13, 95% CI includes 0)**; PSM ATT **+0.002 (p = 0.97)** → night demand is incremental. The nominal daytime-GMV effect (+₹38.53, p = 0.018) is tail-driven and ruled out by robustness checks (winsorising, drop-top-100, log1p). | [`reports/halo.md`](reports/halo.md) · [`results/halo.json`](results/halo.json) |
 | **2 — 4-week night demand forecast** | Weeks 17–20 total **14,210 night orders** (80% PI 13,763–14,657; 95% PI 13,322–15,098; **−0.49%** vs last 4 weeks; by city: Bengaluru 4,895, Mumbai 4,455, Gurugram 2,584, Hyderabad 2,416). 4-week rolling-origin mean WAPE: LightGBM **6.49%**, MA14 6.54%, Ridge 6.80%, Holt-Winters 8.05%, Seasonal-naïve 8.51%; Total-series WAPE **3.05%**. Per-series production model by lowest backtest WAPE: Ridge (Bengaluru), LightGBM (Mumbai, Gurugram), MA14 (Hyderabad, Total). Conformal coverage: 80% PI → 80.0%, 95% PI → 94.5%. | [`reports/forecast.md`](reports/forecast.md) · [`results/forecast.csv`](results/forecast.csv) · [`results/forecast.json`](results/forecast.json) |
-| **3 — "Ask the Data" NL-to-SQL** | Schema-grounded Gemini → single read-only DuckDB `SELECT`, self-correcting on SQL errors, 15-question gold set (12 official + 3 adversarial), alias-aware, row-order-insensitive comparator. Harness validated with `python -m nightowl.nl2sql --selftest` (stub generator: **15/15** through the same sandbox, comparator and scoring path). **No live Gemini benchmark is shipped** — no API key was available, so `nl2sql.*` outputs are intentionally absent rather than filled with stub numbers. | [`nightowl/nl2sql.py`](nightowl/nl2sql.py) |
+| **3 — "Ask the Data" NL-to-SQL** | Schema-grounded Gemini → single read-only DuckDB `SELECT`, self-correcting on SQL errors, 15-question gold set (12 official + 3 adversarial), alias-aware, row-order-insensitive comparator. Harness validated with `uv run python -m nightowl.nl2sql --selftest` (stub generator: **15/15** through the same sandbox, comparator and scoring path). **No live Gemini benchmark is shipped** — no API key was available, so `nl2sql.*` outputs are intentionally absent rather than filled with stub numbers. | [`nightowl/nl2sql.py`](nightowl/nl2sql.py) |
 
 ## Deliverables map
 
@@ -72,6 +72,8 @@ All figures are since launch (weeks 9–16, 28 Sep – 22 Nov 2026) unless noted
 | Bonus 1 — daytime halo (DiD + PSM) | [`reports/halo.md`](reports/halo.md) · [`results/halo.json`](results/halo.json) | `nightowl/halo.py` |
 | Bonus 2 — 4-week forecast (backtest, intervals) | [`reports/forecast.md`](reports/forecast.md) · [`results/forecast.csv`](results/forecast.csv) · [`results/forecast.json`](results/forecast.json) | `nightowl/forecast.py` |
 | Bonus 3 — NL-to-SQL harness | [`nightowl/nl2sql.py`](nightowl/nl2sql.py) | — |
+| Official problem statement (verbatim) | [`docs/problem_statement.md`](docs/problem_statement.md) | final brief as published |
+| Methodology and verification reference | [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) | supporting reference for M1–M4 and walkthrough |
 | AI judgment log | [`reports/ai_judgment.md`](reports/ai_judgment.md) | curated |
 | Dashboard (thin Streamlit presentation layer) | [`app/dashboard.py`](app/dashboard.py) | — |
 | Build log | [`CHANGELOG.md`](CHANGELOG.md) | — |
@@ -80,92 +82,102 @@ All figures are since launch (weeks 9–16, 28 Sep – 22 Nov 2026) unless noted
 
 ## Quick start
 
-**Prerequisites:** Python **3.11+** (tested on 3.11), Git, and PowerShell or a POSIX shell. No API key is required for the core pipeline, tests or dashboard; Gemini is optional for a live NL-to-SQL run.
+**Prerequisites:** [uv](https://docs.astral.sh/uv/) (Python package, toolchain and environment manager), Git, and PowerShell or a POSIX shell. uv provisions Python 3.11+, creates the project environment and installs dependencies — no manual virtualenv, pip or conda setup is needed. No API key is required for the core pipeline, tests or dashboard; Gemini is optional for a live NL-to-SQL run.
 
-### 1. Clone and install
+### 1. Install uv
 
 **Windows (PowerShell)**
 
 ```powershell
-git clone https://github.com/atharvrahate296/zippto-night-owl-analytics.git
-cd zippto-night-owl-analytics
-
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+winget install --id=astral-sh.uv -e
+# Alternative if winget is unavailable:
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
 **macOS / Linux**
 
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# or: brew install uv
+```
+
+Open a new terminal after installing so `uv` is on `PATH`, then confirm with `uv --version`.
+
+### 2. Clone and install the project
+
+```powershell
 git clone https://github.com/atharvrahate296/zippto-night-owl-analytics.git
 cd zippto-night-owl-analytics
-
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+uv sync
 ```
 
-> If PowerShell blocks virtual-environment activation, skip activation and call the interpreter directly: `.\.venv\Scripts\python.exe -m nightowl.run_pipeline` (replace `python -m …` below with that). All commands are run from the repository root.
+The same commands work in bash/zsh. `uv sync` reads `pyproject.toml` and `uv.lock`, downloads the required Python 3.11 toolchain if necessary, creates the project environment (`.venv/`) automatically, and installs every pinned dependency. Re-run `uv sync` after pulling changes to stay in sync.
 
-### 2. Reproduce everything
+### 3. Reproduce everything
 
 ```powershell
-python -m nightowl.run_pipeline
+uv run python -m nightowl.run_pipeline
 ```
 
-This runs the full pipeline in order — `profile → clean → questions → economics → experiment → halo → forecast → report` — and writes `data/processed/`, `results/` and `reports/`. Expected wall-clock on a laptop is about 1.5–2 minutes (the experiment bootstrap is the slowest step at ~25 s). Useful flags:
+`uv run` executes the command inside the project environment, so there is nothing to activate. The pipeline runs in order — `profile → clean → questions → economics → experiment → halo → forecast → report` — and writes `data/processed/`, `results/` and `reports/`. Expected wall-clock on a laptop is about 1.5–2 minutes (the experiment bootstrap is the slowest step at ~25 s). Useful flags:
 
 ```powershell
-python -m nightowl.run_pipeline --no-profile                  # skip the raw-data reconciliation
-python -m nightowl.run_pipeline --only clean,questions,report # re-run selected steps
-python -m nightowl.run_pipeline --skip experiment,halo        # skip named steps
+uv run python -m nightowl.run_pipeline --no-profile                  # skip the raw-data reconciliation
+uv run python -m nightowl.run_pipeline --only clean,questions,report # re-run selected steps
+uv run python -m nightowl.run_pipeline --skip experiment,halo        # skip named steps
 ```
 
-`nightowl.clean` must run before any analysis module: it builds the canonical warehouse (`data/processed/zippto.duckdb`) and Parquet export.
+All commands run from the repository root. `nightowl.clean` must run before any analysis module: it builds the canonical warehouse (`data/processed/zippto.duckdb`) and Parquet export.
 
-### 3. Run individual modules
+### 4. Run individual modules
 
 | Command | What it does | Writes |
 | :--- | :--- | :--- |
-| `python -m nightowl.profile` | Re-derives every raw-data fact in `context.md` (13 checks) | `data/processed/raw_profile.json` |
-| `python -m nightowl.clean` | Runs DuckDB + pandas cleaning, cell-by-cell parity gate, audit; promotes `orders_clean` | `data/processed/zippto.duckdb`, `orders_clean.parquet`, `cleaning_audit.json` |
-| `python -m nightowl.questions` | Answers Q1–Q12 in SQL and pandas, asserts parity | `reports/answer_table.md`, `results/answers.json` |
-| `python -m nightowl.economics` | Margin waterfall, hour bands, city night P&Ls, break-even, SQL cross-check | `reports/economics.md`, `results/economics.json` |
-| `python -m nightowl.experiment` | A/A balance, ITT effects, bootstrap CIs, adjusted OLS/CUPED, subgroups, novelty decay | `reports/experiment.md`, `results/experiment.json` |
-| `python -m nightowl.halo` | Experimental DiD + robustness checks + 1:1 caliper PSM | `reports/halo.md`, `results/halo.json` |
-| `python -m nightowl.forecast` | Rolling-origin backtest (5 models × 5 series), conformal intervals, 4-week forecast | `reports/forecast.md`, `results/forecast.json`, `results/forecast.csv` |
-| `python -m nightowl.report` | Composes the public report from the memo + answer table | `reports/report.md` |
+| `uv run python -m nightowl.profile` | Re-derives every raw-data fact in `context.md` (13 checks) | `data/processed/raw_profile.json` |
+| `uv run python -m nightowl.clean` | Runs DuckDB + pandas cleaning, cell-by-cell parity gate, audit; promotes `orders_clean` | `data/processed/zippto.duckdb`, `orders_clean.parquet`, `cleaning_audit.json` |
+| `uv run python -m nightowl.questions` | Answers Q1–Q12 in SQL and pandas, asserts parity | `reports/answer_table.md`, `results/answers.json` |
+| `uv run python -m nightowl.economics` | Margin waterfall, hour bands, city night P&Ls, break-even, SQL cross-check | `reports/economics.md`, `results/economics.json` |
+| `uv run python -m nightowl.experiment` | A/A balance, ITT effects, bootstrap CIs, adjusted OLS/CUPED, subgroups, novelty decay | `reports/experiment.md`, `results/experiment.json` |
+| `uv run python -m nightowl.halo` | Experimental DiD + robustness checks + 1:1 caliper PSM | `reports/halo.md`, `results/halo.json` |
+| `uv run python -m nightowl.forecast` | Rolling-origin backtest (5 models × 5 series), conformal intervals, 4-week forecast | `reports/forecast.md`, `results/forecast.json`, `results/forecast.csv` |
+| `uv run python -m nightowl.report` | Composes the public report from the memo + answer table | `reports/report.md` |
 
-### 4. Test and verify
+### 5. Test and verify
 
 ```powershell
-python -m pytest -q                       # 11 tests: 6 parity/invariant + 5 docs-contract
-python -m nightowl.nl2sql --selftest      # NL-to-SQL harness with stub generator (15/15, no key, writes nothing)
+uv run pytest -q                          # 11 tests: 6 parity/invariant + 5 docs-contract
+uv run python -m nightowl.nl2sql --selftest  # NL-to-SQL harness with stub generator (15/15, no key, writes nothing)
 ```
 
-Expected: `11 passed`; selftest prints 15/15 exact matches and "no files written". See [`docs/TESTING.md`](docs/TESTING.md) for every gate and what it proves.
+Expected: `11 passed`; selftest prints 15/15 exact matches and "no files written". See [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md#10-verification-gates) for every gate and what it proves.
 
-### 5. Launch the dashboard
+### 6. Launch the dashboard
 
 ```powershell
-streamlit run app/dashboard.py
+uv run streamlit run app/dashboard.py
 ```
 
 Then open the local URL Streamlit prints (typically `http://localhost:8501`). The dashboard is a thin presentation layer: headline numbers come from `results/*.json` and `reports/`, while city / week / day-part / experiment filters query `orders_clean` read-only. If `data/processed/zippto.duckdb` is missing on a fresh clone, the app rebuilds it automatically with `python -m nightowl.clean` on first load. The "Ask the Data" tab uses live Gemini when a key is configured and otherwise falls back to offline reference SQL.
 
-**Deploy on Streamlit Community Cloud (optional):** create an app from `atharvrahate296/zippto-night-owl-analytics`, branch `main`, **main file path `app/dashboard.py`**. Add `GEMINI_API_KEY` under app secrets only if you want the live NL-to-SQL tab; everything else works without it.
+**Deploy on Streamlit Community Cloud (optional):** create an app from `atharvrahate296/zippto-night-owl-analytics`, branch `main`, **main file path `app/dashboard.py`**. Add `GEMINI_API_KEY` under app secrets only if you want the live NL-to-SQL tab; everything else works without it. Streamlit Cloud installs from `requirements.txt` (kept in sync with `pyproject.toml` for hosts that do not use uv); local development and CI use uv.
 
-### 6. Optional: live NL-to-SQL benchmark
+### 7. Optional: live NL-to-SQL benchmark
+
+**Windows (PowerShell)**
 
 ```powershell
-$env:GEMINI_API_KEY = "your-key"          # macOS/Linux: export GEMINI_API_KEY="your-key"
-python -m nightowl.nl2sql                # runs the 15-question gold set against Gemini
+$env:GEMINI_API_KEY = "your-key"
+uv run python -m nightowl.nl2sql
 ```
 
-This writes `reports/nl2sql.md` and `results/nl2sql.json`. The model defaults to `gemini-2.5-flash` with fallbacks to `gemini-2.0-flash` and `gemini-2.5-pro`; override with `GEMINI_MODEL`. Without a key the rest of the project is unaffected.
+**macOS / Linux**
+
+```bash
+export GEMINI_API_KEY="your-key"
+uv run python -m nightowl.nl2sql
+```
+
+This runs the 15-question gold set against Gemini and writes `reports/nl2sql.md` and `results/nl2sql.json`. The model defaults to `gemini-2.5-flash` with fallbacks to `gemini-2.0-flash` and `gemini-2.5-pro`; override with `GEMINI_MODEL`. Without a key the rest of the project is unaffected.
 
 ---
 
@@ -173,12 +185,12 @@ This writes `reports/nl2sql.md` and `results/nl2sql.json`. The model defaults to
 
 ```text
 .
-├── README.md · CHANGELOG.md · requirements.txt · .gitignore · pyproject.toml
+├── README.md · CHANGELOG.md · LICENSE.md · pyproject.toml · uv.lock · requirements.txt · .gitignore
 ├── context.md · questions.md · implementation_plan.md  # problem spec, verbatim questions, original plan
 ├── .github/workflows/ci.yml  # CI: profile → clean → questions → pytest → nl2sql selftest
-├── docs/                     # reference documentation (index: docs/README.md)
-│   ├── README.md · DATA_DICTIONARY.md · METHODOLOGY.md · MODEL_CARD.md
-│   └── ARCHITECTURE.md · DECISIONS.md · TESTING.md
+├── docs/                     # submission documentation (kept to two files)
+│   ├── problem_statement.md  # official problem statement, verbatim
+│   └── METHODOLOGY.md        # cleaning, margin, experiment, bonus methods + verification gates
 ├── data/
 │   ├── raw/                  # tracked immutable inputs: orders.csv, customers.csv, stores.csv,
 │   │                         #   riders.csv, experiment_assignment.csv, cost_sheet.json, cost_rider_by_hour.csv
@@ -202,7 +214,7 @@ This writes `reports/nl2sql.md` and `results/nl2sql.json`. The model defaults to
 │   └── dashboard.py          # Streamlit dashboard (reads results/ + reports/ + read-only DuckDB)
 ├── tests/
 │   ├── test_parity.py        # audit checks, cleaning parity, raw facts, Parquet ↔ DuckDB, Q1–Q12 invariants
-│   └── test_docs.py          # docs contract: curated numbers ↔ results/*.json, links, commands, index
+│   └── test_docs.py          # docs contract: curated numbers ↔ results/*.json, links, commands
 ├── reports/                  # human-readable markdown (curated + generated)
 │   ├── answer_table.md · cfo_memo.md · ai_judgment.md · economics.md
 │   ├── experiment.md · halo.md · forecast.md · report.md
@@ -217,7 +229,7 @@ Generated files (`data/processed/`, `reports/economics.md`, `experiment.md`, `ha
 
 ## Methodology decisions
 
-Full rationale and alternatives are in [`docs/DECISIONS.md`](docs/DECISIONS.md); the short version:
+Full rationale and alternatives are in [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md); the short version:
 
 1. **Cleaning order.** Parse IST (`legacy_pos` UTC `Z` +05:30; `app` already IST) → canonicalise 13 city spellings to 4 → **deduplicate first** (one row per `order_id`; keep latest `created_at_ist`, tie-break `app` before `legacy_pos`) → link refunds (`order_id` minus `-R` → `parent_order_id`) → drop `is_test` (900 rows left after dedup; 17 test rows were duplicates) → derive `hour_ist`, `is_night`, `is_since_launch`, `week_num`, `is_on_time`.
 2. **Refund time inheritance.** Refund rows carry the parent order's `effective_ts_ist`, so `hour_ist` / `is_night` / `is_since_launch` / `week_num` are inherited from the parent, not re-derived from the refund's own timestamp.
@@ -226,33 +238,30 @@ Full rationale and alternatives are in [`docs/DECISIONS.md`](docs/DECISIONS.md);
 5. **Experiment.** ITT with the full 42,000 assigned-user denominator (21,098 `free_delivery` / 20,902 `control`); refunds attach to parent customers; bootstrap = 10,000 user-level resamples, seed 42; the pre-launch A/A imbalance is reported openly and addressed with regression-adjusted OLS and CUPED (+14.91% / +14.86% vs raw +14.85%).
 6. **Forecast.** 56 days × 5 series (4 cities + Total); rolling origins at day 28/35/42/49; 28-day horizon; split-conformal intervals from backtest absolute residuals, bucketed by horizon week; per-series model selected by lowest backtest WAPE only (no tuning on holdout).
 
-Full problem specification: [`context.md`](context.md) · verbatim questions: [`questions.md`](questions.md) · original working plan (historical; see layout above for the as-built tree): [`implementation_plan.md`](implementation_plan.md).
+Full problem specification: [`docs/problem_statement.md`](docs/problem_statement.md) (verbatim official brief) · [`context.md`](context.md) (annotated specification) · verbatim questions: [`questions.md`](questions.md) · original working plan (historical; see layout above for the as-built tree): [`implementation_plan.md`](implementation_plan.md).
 
 ## Documentation
 
+The `docs/` folder is intentionally limited to the two submission-essential documents:
+
 | Document | Read it for |
 | :--- | :--- |
-| [`docs/README.md`](docs/README.md) | Index of the reference manual and where every output lives |
-| [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) | Raw schemas, cleaning rules, every `orders_clean` column, warehouse objects, metric definitions and edge cases |
-| [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) | How cleaning, Q1–Q12, unit economics, the experiment, halo, forecast and NL-to-SQL work; seeds and reproducibility |
-| [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) | Inventory of every calculator and model: inputs, outputs, metrics, intended use, limitations |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Data flow, module responsibilities, artifact map, run order, extension guide |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Decision log: judgment calls, alternatives considered, impact on numbers, open business questions |
-| [`docs/TESTING.md`](docs/TESTING.md) | Verification gates, test coverage, docs-consistency checks, CI, known gaps |
+| [`docs/problem_statement.md`](docs/problem_statement.md) | The official Zippto Night Owl problem statement, preserved word-for-word from the competition page (overview, 12 questions, submission requirements, M1–M7, bonus and evaluation checklist) |
+| [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) | Supporting reference for the walkthrough: data-quality ledger, cleaning and parity gate, Q1–Q12, unit-economics formula, experiment validity threats, bonus models, reproducibility and verification gates |
 
 ## Verification
 
 | Gate | Command | Expected |
 | :--- | :--- | :--- |
-| Raw reconciliation | `python -m nightowl.profile` | 13/13 checks pass (`ALL CHECKS PASS: True`) |
-| Cleaning + parity | `python -m nightowl.clean` | 335,647 rows × 23 columns identical in DuckDB and pandas; 20/20 audit checks pass |
-| Q1–Q12 parity | `python -m nightowl.questions` | 13/13 result sets match (`ALL PARITY PASS: True`) |
-| Economics cross-check | `python -m nightowl.economics` | Hour-band SQL equals pandas (`sql_cross_check_pass: true`) |
-| Tests | `python -m pytest -q` | 11 passed (6 parity + 5 docs contract) |
-| NL-to-SQL harness | `python -m nightowl.nl2sql --selftest` | 15/15 exact matches, no files written |
+| Raw reconciliation | `uv run python -m nightowl.profile` | 13/13 checks pass (`ALL CHECKS PASS: True`) |
+| Cleaning + parity | `uv run python -m nightowl.clean` | 335,647 rows × 23 columns identical in DuckDB and pandas; 20/20 audit checks pass |
+| Q1–Q12 parity | `uv run python -m nightowl.questions` | 13/13 result sets match (`ALL PARITY PASS: True`) |
+| Economics cross-check | `uv run python -m nightowl.economics` | Hour-band SQL equals pandas (`sql_cross_check_pass: true`) |
+| Tests | `uv run pytest -q` | 11 passed (6 parity + 5 docs contract) |
+| NL-to-SQL harness | `uv run python -m nightowl.nl2sql --selftest` | 15/15 exact matches, no files written |
 | CI | GitHub Actions (`.github/workflows/ci.yml`) | profile → clean → questions → pytest → selftest on push / PR to `main` |
 
-Details and known gaps: [`docs/TESTING.md`](docs/TESTING.md).
+Details and known gaps: [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md#10-verification-gates).
 
 ## Limitations and notes
 
@@ -262,3 +271,7 @@ Details and known gaps: [`docs/TESTING.md`](docs/TESTING.md).
 - **NL-to-SQL scope.** Accuracy depends on the model and the business glossary; the 15-question gold set is small, and the adversarial cases were authored by the project team. No live benchmark numbers are shipped.
 - **Cost assumptions.** Contribution margin treats the night store cost as a fixed nightly pool; savings require actually switching stores off at night. The 22% goods margin, ₹7 packaging and rider rates come from `data/raw/cost_sheet.json` and `cost_rider_by_hour.csv`, not accounting actuals.
 - **Data provenance.** The raw dataset is the provided Zippto Night Owl v1.1 extract; see [`data/raw/README.md`](data/raw/README.md). Analyses are decision support for the pilot, not automated pricing or operational control.
+
+## License
+
+MIT — see [`LICENSE.md`](LICENSE.md).

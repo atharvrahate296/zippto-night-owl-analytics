@@ -1,6 +1,6 @@
 # Methodology
 
-How each result in this repository is produced, verified and bounded. Every number quoted here is emitted by the module named in the section header into `results/*.json` and `reports/*.md`. Formulas, column definitions and raw facts are in [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md); why key judgment calls were made is in [`DECISIONS.md`](DECISIONS.md).
+How each result in this repository is produced, verified and bounded. It is the supporting reference for the M1–M4 walkthrough questions (a cleaning decision, the contribution-margin build-up, and whether the experiment result could be wrong). Every number quoted here is emitted by the module named in the section header into `results/*.json` and `reports/*.md`; the full brief is preserved in [`problem_statement.md`](problem_statement.md), and the submission deliverables are indexed in the [root README](../README.md).
 
 ## Contents
 
@@ -36,6 +36,20 @@ How each result in this repository is produced, verified and bounded. Every numb
 **Parity gate.** `orders_clean_py` (pandas) and `orders_clean_sql` (DuckDB) are compared with a `FULL OUTER JOIN` on `order_id`: row counts, column lists and per-column `IS DISTINCT FROM` counts must all be zero mismatches across 335,647 rows × 23 columns. Only then is `orders_clean` promoted from the SQL output, exported to Parquet, and used downstream. Audit checks (20 assertions) are written to `data/processed/cleaning_audit.json`.
 
 **Impact of the main cleaning decisions:** failing to convert UTC would shift 102,224 rows by 5.5 hours and move night orders into day; deduping after test removal would break the documented 3,702/917 counts; re-deriving refund night/day from the refund's own timestamp would misclassify refunds posted after midnight.
+
+### Data-quality ledger (M1)
+
+| Issue | Rows affected | Fix | Before → after |
+| :--- | ---: | :--- | :--- |
+| Duplicate `order_id` rows | 3,702 extra rows (1,133 exact duplicates) | Keep latest `created_at_ist` per `order_id`; ties break `app` before `legacy_pos` | 340,249 raw rows → 336,547 deduplicated rows |
+| City spellings | 13 variants (e.g. `BLR`, `Bangalore`, `Bombay`, `Gurgaon`, trailing spaces) | Map to `Bengaluru`, `Mumbai`, `Gurugram`, `Hyderabad` | 13 → 4 cities |
+| UTC vs IST timestamps | 102,224 `legacy_pos` rows ending in `Z` | Add +05:30 to UTC rows; `app` rows already IST | All timestamps on one IST clock |
+| Refund rows | 10,128 raw `-R` rows (10,005 after cleaning) | Link `parent_order_id`; inherit parent `effective_ts_ist` | 10,128 matched raw / 0 orphan refunds after cleaning |
+| Test orders | 917 raw (17 also duplicates) | Drop `is_test` rows after deduplication | 917 dropped: 17 with dedupe + 900 after dedupe |
+| Missing `delivered_minutes` | 18,921 non-delivered rows | Not applicable to on-time %; delivered rows have 0 missing values | On-time computed on delivered orders only |
+| Orders without customer record | 917 test rows (`C_TEST_QA`) | Removed with test orders | 0 missing customers in cleaned orders |
+
+Result: **335,647 cleaned rows × 23 columns**, status split `DELIVERED` 316,981 / `REFUNDED` 10,005 / `CANCELLED` 8,661, source split `app` 235,529 / `legacy_pos` 100,118, effective IST range 2026-08-03 06:00:31 → 2026-11-22 23:59:33, and 20/20 cleaning-audit checks pass.
 
 ## 3. The 12 business questions (`nightowl/questions.py` + `sql/business_questions.sql`)
 
@@ -123,7 +137,7 @@ CM          = net_revenue − rider_cost(hour_ist) − ₹7 packaging − alloca
 
 **Headline results.** 4-week mean WAPE: LightGBM **6.49%**, MA14 6.54%, Ridge 6.80%, Holt-Winters 8.05%, Seasonal-naïve 8.51%. Total series 4-week WAPE: MA14 **3.05%** (RMSE 23.04), Ridge 3.05%, LightGBM 3.09%. Selected production model per series (lowest backtest WAPE): Ridge → Bengaluru; LightGBM → Mumbai, Gurugram; MA14 → Hyderabad, Total. Forecast: **Total 14,210** (80% PI 13,763–14,657; 95% PI 13,322–15,098; −0.49% vs last 4 weeks), flat at 3,552.5/week.
 
-**Honest limitation.** With 56 days of history, ML only ties the moving average; no model materially beats the 14-day MA at the Total level. The report says so and the model card records it.
+**Honest limitation.** With 56 days of history, ML only ties the moving average; no model materially beats the 14-day MA at the Total level. The forecast report states this plainly.
 
 ## 8. Bonus 3 — NL-to-SQL engine (`nightowl/nl2sql.py`)
 
@@ -142,8 +156,22 @@ CM          = net_revenue − rider_cost(hour_ist) − ₹7 packaging − alloca
 
 ## 9. Reproducibility and seeds
 
-- Python 3.11 virtualenv, dependencies in [`../requirements.txt`](../requirements.txt), project metadata/tests in [`../pyproject.toml`](../pyproject.toml).
-- Run everything: `python -m nightowl.run_pipeline` (profile → clean → questions → economics → experiment → halo → forecast → report). Skip slow or optional steps with `--skip` / `--only` / `--no-profile`.
+- **Toolchain:** Python 3.11 provisioned and managed by [uv](https://docs.astral.sh/uv/); dependencies pinned in [`../pyproject.toml`](../pyproject.toml) + [`../uv.lock`](../uv.lock) (with [`../requirements.txt`](../requirements.txt) kept as a pip-format mirror for hosts such as Streamlit Community Cloud).
+- **Run everything:** `uv sync` once, then `uv run python -m nightowl.run_pipeline` (profile → clean → questions → economics → experiment → halo → forecast → report). Skip slow or optional steps with `--skip` / `--only` / `--no-profile`. Tests: `uv run pytest -q`. NL-to-SQL harness: `uv run python -m nightowl.nl2sql --selftest` (or without `--selftest` and with `GEMINI_API_KEY` for the live benchmark).
 - Fixed seeds: bootstrap and splits seed 42 everywhere; LightGBM `random_state=42`; deterministic ordering in SQL and Python.
 - `data/raw/` is tracked; `data/processed/` is gitignored and rebuilt by `python -m nightowl.clean` (the dashboard also rebuilds it automatically on first run if missing).
 - All reports show the generator command and the output files; `tests/test_parity.py` and `tests/test_docs.py` guard numbers, invariants and links.
+
+## 10. Verification gates
+
+| Gate | Command | Expected |
+| :--- | :--- | :--- |
+| Raw reconciliation | `uv run python -m nightowl.profile` | 13/13 checks pass (`ALL CHECKS PASS: True`) |
+| Cleaning + parity | `uv run python -m nightowl.clean` | 335,647 rows × 23 columns identical in DuckDB and pandas; 20/20 audit checks pass |
+| Q1–Q12 parity | `uv run python -m nightowl.questions` | 13/13 result sets match (`ALL PARITY PASS: True`) |
+| Economics cross-check | `uv run python -m nightowl.economics` | Hour-band SQL equals pandas (`sql_cross_check_pass: true`) |
+| Tests | `uv run pytest -q` | 11 passed (6 parity/invariant + 5 docs-contract) |
+| NL-to-SQL harness | `uv run python -m nightowl.nl2sql --selftest` | 15/15 exact matches, no files written |
+| CI | `.github/workflows/ci.yml` | `uv sync --frozen` → profile → clean → questions → pytest → selftest on push / PR to `main` |
+
+`tests/test_parity.py` covers raw facts, cleaning parity, Parquet ↔ DuckDB equality and Q1–Q12 invariants. `tests/test_docs.py` checks that curated headline numbers in `README.md`, `reports/cfo_memo.md`, `reports/ai_judgment.md` and this document match `results/*.json`; that every relative Markdown link resolves; that every documented module, test and dashboard path exists; that generated reports cite their generator; and that no stale legacy paths remain. Known gaps: statistical routines (bootstrap, DiD, PSM) have no synthetic-data unit tests, generated reports are checked for generator identity rather than timestamps, and cost assumptions are not reconciled to accounting actuals.

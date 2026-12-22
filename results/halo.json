@@ -2,7 +2,7 @@
   "did_robustness": {
     "winsorised_q99_did_gmv_inr": 31.290958984757253,
     "log1p_did": -0.05437176666938992,
-    "drop_top100_users_did_gmv_inr": 33.18469852908788
+    "drop_top100_users_did_gmv_inr": 33.18469852908834
   },
   "did": {
     "day_orders": {
@@ -38,18 +38,18 @@
         "treat_post": 1991.3396985496256,
         "control_post": 1963.944417759066
       },
-      "treat_coef": -11.131187025851066,
+      "treat_coef": -11.13118702585106,
       "post_coef": -8.966214237903817,
-      "did_coef": 38.52646781640986,
-      "did_se_cluster": 16.343371888502073,
-      "did_p": 0.0184076486989876,
+      "did_coef": 38.52646781640988,
+      "did_se_cluster": 16.343371888502066,
+      "did_p": 0.01840764869898753,
       "did_ci95": [
-        6.494047529001435,
-        70.55888810381829
+        6.494047529001456,
+        70.5588881038183
       ],
       "naive_post_diff": 27.395280790559582,
       "naive_pp_relative": 1.3949112074067056,
-      "did_pp_relative": 1.9616882976947994,
+      "did_pp_relative": 1.9616882976948002,
       "n_obs": 84000,
       "n_clusters": 42000
     },
@@ -161,7 +161,7 @@
     "n_non_adopters": 28469,
     "propensity_model": "logistic regression on pre_orders, pre_gmv, pre_aov, pre_active_weeks, pre_recent_orders, tenure_months, city dummies",
     "auc": 0.5105070546074881,
-    "caliper_logit": 0.0073635747998866035,
+    "caliper_logit": 0.007363574799886606,
     "att": {
       "n_pairs": 7773,
       "n_treat_unmatched": 2,
@@ -175,10 +175,10 @@
       ],
       "paired_t": 0.03964352279401991,
       "p": 0.9683783467696232,
-      "att_post_day_gmv": 0.35633989450662573,
+      "att_post_day_gmv": 0.3563398945066276,
       "att_post_day_gmv_ci95": [
-        -56.75512977614819,
-        56.1172770809211
+        -56.755129776148195,
+        56.11727708092108
       ],
       "naive_all_adopters_post_day_orders_mean": 3.7808360128617364,
       "naive_all_nonadopters_post_day_orders_mean": 3.7832027819733747,
@@ -274,8 +274,8 @@
   "verdict": {
     "did_day_orders_pp": 1.1451426326618757,
     "did_day_orders_p": 0.1251597649163029,
-    "did_day_gmv_pp": 1.9616882976947994,
-    "did_day_gmv_p": 0.0184076486989876,
+    "did_day_gmv_pp": 1.9616882976948002,
+    "did_day_gmv_p": 0.01840764869898753,
     "psm_att_orders": 0.0019297568506368198,
     "psm_att_p": 0.9683783467696232,
     "naive_att_orders": -0.002366769111638245

@@ -1,11 +1,27 @@
 [project]
 name = "zippto-night-owl"
 version = "1.0.0"
-description = "Zippto Night Owl — data cleaning, unit economics, causal experiment readout, and bonus forecasting / NL-to-SQL models (India AI Open Round 2)."
+description = "Zippto Night Owl — data cleaning, unit economics, causal experiment readout, and bonus forecasting / NL-to-SQL models (India AI Open, Round 2)."
 readme = "README.md"
 requires-python = ">=3.11"
-# The analysis stack is pinned in requirements.txt:
-#   pip install -r requirements.txt
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=17.0",
+    "duckdb>=1.1",
+    "scipy>=1.13",
+    "statsmodels>=0.14",
+    "scikit-learn>=1.5",
+    "lightgbm>=4.5",
+    "matplotlib>=3.9",
+    "pytest>=8.2",
+    "google-genai>=1.0",
+    "streamlit>=1.39",
+]
+
+[tool.uv]
+# This is an analysis project, not an installable library: `uv sync` installs
+# the dependencies into .venv without building/packaging the repository.
+package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

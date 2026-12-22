@@ -13,25 +13,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.11"
-          cache: pip
+          enable-cache: true
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install project environment (Python 3.11 from pyproject + uv.lock)
+        run: uv sync --frozen
 
       - name: Profile raw data
-        run: python -m nightowl.profile
+        run: uv run python -m nightowl.profile
 
       - name: Clean + SQL/Python parity gate
-        run: python -m nightowl.clean
+        run: uv run python -m nightowl.clean
 
       - name: Q1–Q12 + parity gate
-        run: python -m nightowl.questions
+        run: uv run python -m nightowl.questions
 
       - name: Tests (parity invariants + docs contract)
-        run: python -m pytest -q
+        run: uv run pytest -q
 
       - name: NL-to-SQL harness self-test (no API key)
-        run: python -m nightowl.nl2sql --selftest
+        run: uv run python -m nightowl.nl2sql --selftest
