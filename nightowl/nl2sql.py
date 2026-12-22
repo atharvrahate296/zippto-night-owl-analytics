@@ -1,23 +1,7 @@
-"""nightowl/nl2sql.py — Bonus 3: "Ask the Data" NL-to-SQL engine with gold-question accuracy eval.
+"""Bonus 3: schema-grounded NL-to-SQL engine and gold-question evaluation.
 
-Run (live Gemini benchmark):   set GEMINI_API_KEY=...   then   .venv\\Scripts\\python.exe -m nightowl.nl2sql
-Run (harness self-test only):  .venv\\Scripts\\python.exe -m nightowl.nl2sql --selftest
-  --selftest swaps the LLM for a deterministic stub that emits the reference SQL. It only
-  proves the sandbox, comparator and scoring code paths work; it is NOT a Gemini result and
-  never overwrites the live benchmark outputs.
-
-What it does
-  * Schema-grounded prompt: full table/view list + business glossary (dedup/test rules, IST,
-    refund parent-time inheritance, night window, margin formula, store-night pool, ITT rule).
-  * Read-only DuckDB sandbox: single SELECT/WITH statement only; blocks DDL/DML, file readers,
-    PRAGMA/ATTACH/COPY/INSTALL etc. via SQL validation + a read-only connection + row cap.
-  * Self-correction: up to 2 retries feeding the SQL error back to the model.
-  * Gold eval set (15 queries): the 12 official business questions + 3 adversarial ones
-    (store-night spine incl. zero-order nights; refund attribution via parent time; cancellations).
-  * Comparator: projects the generated result onto the expected columns by name/alias
-    (extra columns ignored), then compares row sets cell-by-cell with rounding tolerance.
-  * Metrics: execution success rate, exact-match rate (official / adversarial / all), latency.
-Outputs: results/nl2sql.json, reports/nl2sql.md
+Run: python -m nightowl.nl2sql [--selftest] [--only Q6,Q7]
+Outputs (live only): results/nl2sql.json, reports/nl2sql.md
 """
 from __future__ import annotations
 
@@ -40,9 +24,6 @@ MAX_ATTEMPTS = 3            # initial + 2 self-correction retries
 ROW_CAP = 10_000
 
 
-# --------------------------------------------------------------------------- #
-# Schema glossary handed to the model
-# --------------------------------------------------------------------------- #
 SYSTEM_PROMPT = r"""You are the SQL analyst for Zippto Night Owl. Translate the user's business question into ONE DuckDB SQL SELECT statement over the pre-cleaned views of zippto.duckdb. Reply with JSON: {"sql": "...", "explanation": "one sentence"}.
 
 TABLES / VIEWS (query these directly; never read raw CSV/Parquet files):
@@ -77,10 +58,7 @@ BUSINESS RULES
 OUTPUT: a JSON object only: {"sql": "<one DuckDB SELECT statement>", "explanation": "<one sentence>"}."""
 
 
-# --------------------------------------------------------------------------- #
-# Gold evaluation set
-# --------------------------------------------------------------------------- #
-# expected columns: minimal answer columns; aliases map the concept -> acceptable generated column names
+# Gold set: official questions + adversarial cases; aliases accept reasonable column names
 GOLD: list[dict] = [
     dict(id="Q1", kind="official", expected_keys=["delivered_orders"],
          aliases={"delivered_orders": ["delivered_orders", "delivered_order_count", "orders", "total_delivered_orders", "count", "n_delivered_orders", "delivered_orders_count"]}),
@@ -130,7 +108,7 @@ def load_gold_expected(con) -> list[dict]:
         if g["id"] == "Q12":
             g["alt_expected"] = pd.DataFrame([{"lift_pct": ans["q12_lift_pct"]}])
         if g["id"] == "Q7":
-            # accept either the single worst city (natural answer) or the full ranking
+            # Accept either the worst city alone or the full ranking
             g["expected"] = df[g["expected_keys"]].head(1).copy()
             g["alt"] = {"expected_keys": g["expected_keys"], "aliases": g["aliases"]}
             g["alt_expected"] = df[g["expected_keys"]].copy()
@@ -140,9 +118,6 @@ def load_gold_expected(con) -> list[dict]:
     return GOLD
 
 
-# --------------------------------------------------------------------------- #
-# Sandbox
-# --------------------------------------------------------------------------- #
 _BLOCK = re.compile(
     r"\b(insert|update|delete|merge|drop|create|alter|truncate|copy|attach|detach|pragma|call|export|import|install|load|set|reset|checkpoint|vacuum|begin|commit|rollback|grant|revoke|execute|prepare|deallocate)\b",
     re.IGNORECASE,
@@ -159,18 +134,16 @@ class SandboxError(ValueError):
 
 def strip_sql(raw: str) -> str:
     s = (raw or "").strip()
-    # strip markdown code fences if the model added them
     s = re.sub(r"^```(?:sql)?\s*", "", s, flags=re.IGNORECASE)
     s = re.sub(r"\s*```$", "", s)
     s = s.strip()
-    # keep only the first statement
     if ";" in s:
         s = s.split(";")[0].strip()
     return s
 
 
 def _mask_literals(sql: str) -> str:
-    """Replace string literals with '' so keyword checks ignore quoted text."""
+    """Replace quoted literals so keyword checks ignore text inside strings."""
     return re.sub(r"'(?:''|[^'])*'", "''", sql)
 
 
@@ -198,9 +171,6 @@ def run_sandboxed(con, sql: str) -> pd.DataFrame:
     return con.execute(q).df()
 
 
-# --------------------------------------------------------------------------- #
-# Generation: Gemini (live) or stub (self-test)
-# --------------------------------------------------------------------------- #
 def _extract_json(text: str) -> dict:
     text = text.strip()
     try:
@@ -275,9 +245,6 @@ def make_stub_generator():
     return generate, {"model": "stub-reference-sql (SELF-TEST, not Gemini)"}
 
 
-# --------------------------------------------------------------------------- #
-# Comparator
-# --------------------------------------------------------------------------- #
 def _norm_name(c: str) -> str:
     c = str(c).lower().strip()
     c = re.sub(r"[₹%\s\-/().]", "_", c)
@@ -294,7 +261,6 @@ def _cell_key(v):
         fv = float(v)
         if np.isnan(fv):
             return ("n", 0.0)
-        # round small rates to 4dp, everything else to 2dp for sorting alignment
         return ("n", round(fv, 4) if abs(fv) < 1 else round(fv, 2))
     if pd.isna(v):
         return ("n", 0.0)
@@ -346,7 +312,6 @@ def _best_alignment(e_rows, g_rows):
     if n == 0:
         return []
     if n > 6:
-        # greedy: match each expected row to an unused generated row
         used = set()
         for er in e_rows:
             ok = False
@@ -377,9 +342,6 @@ def compare_question(g: dict, got: pd.DataFrame) -> tuple[bool, str]:
     return False, msg
 
 
-# --------------------------------------------------------------------------- #
-# Main
-# --------------------------------------------------------------------------- #
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--selftest", action="store_true", help="validate harness with a stub SQL generator (no LLM)")
@@ -424,7 +386,7 @@ def main() -> None:
             matched, match_msg = compare_question(g, got)
             if matched:
                 break
-            # not matched: give the model one more chance with the expected shape hint? no — only SQL errors are retried.
+            # Mismatched numbers are scored as a failure; only SQL errors are retried
             break
         latency_ms = (time.perf_counter() - t0) * 1000
         results.append({
@@ -475,7 +437,6 @@ def main() -> None:
 
     (RESULTS / "nl2sql.json").write_text(json.dumps(summary, indent=2, default=str), encoding="utf-8")
 
-    # ---------------- markdown ----------------
     md = ["# Zippto Night Owl — Bonus 3: \"Ask the Data\" NL-to-SQL Engine & Accuracy Benchmark", "",
           f"_Auto-generated by `nightowl/nl2sql.py`. Model: **{summary['model']}** (Google Gemini, temperature 0, JSON mode). "
           f"Run at {summary['timestamp_utc']}. Every question is executed in the read-only DuckDB sandbox against `zippto.duckdb` "

@@ -4,6 +4,11 @@ All notable changes to this project are documented here by date.
 
 ## 2026-12-23
 
+- Added a reports-folder contract to `tests/test_docs.py`: only the scoped Markdown deliverables are allowed (answer table, CFO memo, AI judgment, public report, economics, experiment, halo, forecast; optional live `nl2sql.md`).
+- Audited all output writers in `nightowl/`: every generated report/result maps to a PS requirement; no extra report generator found, and stale `answers.md`/`.venv` docstrings were corrected.
+- Added short module docstrings and trimmed non-essential comments across `nightowl/`, `run.py`, `app/dashboard.py`, `sql/` and `tests/` (kept only non-obvious "why" notes).
+- Updated `context.md` with implementation/status notes and `README.md` with the local `env/` workflow, scoped docs/reports and verification commands.
+- Added root `run.py` as a single-file pipeline entry point (no flags needed; optional `--no-profile`, `--only`, `--skip`; auto-uses `env/` or `.venv/` when available).
 - Added the official Zippto Night Owl problem statement verbatim at `docs/problem_statement.md`.
 - Reduced `docs/` to two submission-essential files: `problem_statement.md` and `METHODOLOGY.md`.
 - Removed `docs/README.md`, `DATA_DICTIONARY.md`, `MODEL_CARD.md`, `ARCHITECTURE.md`, `DECISIONS.md` and `TESTING.md`.

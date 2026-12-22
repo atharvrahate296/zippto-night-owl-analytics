@@ -1,6 +1,5 @@
-"""Zippto Night Owl — analysis, causal readout and forecasting package.
+"""Zippto Night Owl analysis package.
 
-Modules are runnable as ``python -m nightowl.<module>`` from the repository root:
-profile, clean, questions, economics, experiment, halo, forecast, nl2sql, report, run_pipeline.
+Modules run as `python -m nightowl.<module>` from the repo root.
 """
 __version__ = "1.0.0"

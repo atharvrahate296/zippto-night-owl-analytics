@@ -90,3 +90,15 @@ All files live in `data/raw/`:
 10. **Duplicate order rows** removed.
 11. **Raw rows** with timestamps stamped in UTC.
 12. **Experiment:** night orders per assigned user (`free_delivery` vs. `control`) since launch, and **% lift**.
+
+---
+
+## 7. Implementation & Current Status
+
+* **Stack:** Python 3.11, DuckDB, pandas, statsmodels, scikit-learn, LightGBM, Streamlit; dependencies pinned in `pyproject.toml` + `uv.lock` with a `requirements.txt` mirror for Streamlit Cloud.
+* **Layout:** `nightowl/` (analysis package, run with `python -m nightowl.<module>`), `sql/` (DuckDB cleaning + Q1–Q12 views), `app/dashboard.py` (thin Streamlit layer), `tests/` (parity + docs contract), `data/raw/` (tracked inputs), `results/` and `reports/` (generated artifacts), `docs/` (only `problem_statement.md` and `METHODOLOGY.md`).
+* **Run everything:** `.\env\Scripts\python.exe run.py` (this workspace's pre-provisioned `env/`; do not recreate `.venv/`) or `python run.py` in a uv clone. Flags: `--no-profile`, `--only …`, `--skip …`. `run.py` auto-re-executes with `env/` or `.venv/` if the current interpreter lacks dependencies.
+* **Tests and dashboard:** `.\env\Scripts\python.exe -m pytest -q` (11 tests: 6 parity/invariant + 5 docs-contract); `.\env\Scripts\python.exe -m streamlit run app/dashboard.py`.
+* **Deliverables produced:** `reports/` holds exactly the 8 scoped Markdown deliverables (`answer_table.md`, `cfo_memo.md`, `ai_judgment.md`, `report.md`, `economics.md`, `experiment.md`, `halo.md`, `forecast.md`); `results/` holds `answers.json`, `economics.json`, `experiment.json`, `halo.json`, `forecast.json`, `forecast.csv`.
+* **Bonus 3 (NL-to-SQL):** harness complete and self-tested (`--selftest`, 15/15 with a stub generator); live Gemini benchmark intentionally skipped (no API key), so `reports/nl2sql.md` and `results/nl2sql.json` are absent rather than populated with stub numbers.
+* **Deployment:** Streamlit Community Cloud is deployed by the user from the GitHub repo with main file `app/dashboard.py`; no live dashboard URL has been added to the README yet.

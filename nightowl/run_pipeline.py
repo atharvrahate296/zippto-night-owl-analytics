@@ -1,12 +1,6 @@
-"""Run the full reproducible pipeline in order.
+"""Run the pipeline steps in order.
 
-Usage (from the repo root):
-    python -m nightowl.run_pipeline              # profile -> clean -> questions -> economics -> experiment -> halo -> forecast -> report
-    python -m nightowl.run_pipeline --no-profile # skip the raw-profile reconciliation
-    python -m nightowl.run_pipeline --only economics,experiment
-
-The live NL-to-SQL benchmark is intentionally not part of the default run because it needs
-GEMINI_API_KEY; run `python -m nightowl.nl2sql` separately when a key is configured.
+Run: python run.py  (or python -m nightowl.run_pipeline)
 """
 from __future__ import annotations
 

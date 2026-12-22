@@ -1,7 +1,6 @@
-"""tests/test_parity.py — pytest gate: SQL ≡ Python parity for cleaning and Q1–Q12, plus key invariants.
+"""Pytest gate: SQL ≡ Python parity for cleaning and Q1–Q12, plus key invariants.
 
-Run from the repo root:  .venv\\Scripts\\python.exe -m pytest -q tests/test_parity.py
-Requires data/processed/zippto.duckdb (run `python -m nightowl.clean` first).
+Run: python -m pytest -q tests/test_parity.py
 """
 from __future__ import annotations
 

@@ -1,17 +1,7 @@
-"""nightowl/clean.py — Zippto Night Owl: Python cleaning engine + audit + SQL/Python parity gate.
+"""Clean raw orders in pandas and DuckDB, assert parity, write the canonical warehouse.
 
-Run:  .venv\\Scripts\\python.exe -m nightowl.clean
-
-What it does
-  1. Cleans data/raw/orders.csv in pandas (same deterministic rules as sql/clean_orders.sql):
-       timezone -> city canonicalisation -> dedupe -> refund linkage -> drop tests -> derive
-  2. Writes `orders_clean_py` to data/processed/zippto.duckdb.
-  3. Executes sql/clean_orders.sql (DuckDB engine) -> `orders_clean_sql`.
-  4. PARITY GATE: asserts orders_clean_py == orders_clean_sql cell-by-cell (every
-     column, NULL-safe) and on row count. Fails loudly if anything differs.
-  5. Promotes the verified result to canonical `orders_clean` (+ Parquet) and creates
-     convenience views for the dimension files.
-  6. Writes data/processed/cleaning_audit.json (before/after reconciliation vs context.md).
+Run: python -m nightowl.clean
+Outputs: data/processed/zippto.duckdb, orders_clean.parquet, cleaning_audit.json
 """
 from __future__ import annotations
 
@@ -51,9 +41,6 @@ FINAL_COLS = [
 ]
 
 
-# --------------------------------------------------------------------------- #
-# Python engine
-# --------------------------------------------------------------------------- #
 def load_raw() -> pd.DataFrame:
     return pd.read_csv(
         RAW_DIR / "orders.csv",
@@ -62,7 +49,7 @@ def load_raw() -> pd.DataFrame:
 
 
 def parse_ist(df: pd.DataFrame) -> pd.Series:
-    """created_at -> naive IST timestamp. legacy_pos is UTC ('...Z'), app is already IST."""
+    """Parse created_at to naive IST (legacy_pos is UTC, app is already IST)."""
     legacy = df["source_system"] == "legacy_pos"
     ts = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
     ts[legacy] = (
@@ -87,7 +74,7 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     audit: dict = {}
     df = raw.copy()
 
-    # -- raw facts ----------------------------------------------------------
+    # Raw-data facts
     audit["raw_rows"] = int(len(df))
     audit["raw_by_source_system"] = {k: int(v) for k, v in df["source_system"].value_counts().items()}
     audit["raw_by_status"] = {k: int(v) for k, v in df["status"].value_counts().items()}
@@ -101,30 +88,29 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     n_test_raw = int(df["is_test"].sum())
     audit["test_rows_in_raw"] = n_test_raw
 
-    # -- 1. timezone: parse to IST -----------------------------------------
+    # Parse timestamps to naive IST
     df["created_at_ist"] = parse_ist(df)
 
-    # -- 2. city canonicalisation ------------------------------------------
+    # Canonicalise city names
     df["city_canon"] = canonical_city(df["city"])
 
-    # -- 3. deduplicate by order_id ----------------------------------------
-    # deterministic rule: latest created_at_ist wins; tie -> 'app' preferred over legacy_pos
+    # Deduplicate: latest IST wins; ties prefer app over legacy_pos
     df["_src_rank"] = (df["source_system"] != "app").astype(int)
     df = df.sort_values(
         ["order_id", "created_at_ist", "_src_rank"],
         ascending=[True, False, True],
         kind="mergesort",
     )
-    dup_mask = df.duplicated(subset=["order_id"], keep="first")   # non-preferred copies
+    dup_mask = df.duplicated(subset=["order_id"], keep="first")
     removed_dups = df[dup_mask]
-    audit["duplicate_rows_removed"] = int(dup_mask.sum())          # Q10
+    audit["duplicate_rows_removed"] = int(dup_mask.sum())  # Q10
     audit["duplicate_rows_exact_raw"] = int(removed_dups["_raw_exact_dup"].sum())
     audit["duplicate_rows_dirty"] = int(dup_mask.sum() - removed_dups["_raw_exact_dup"].sum())
     audit["test_rows_removed_as_duplicate"] = int(removed_dups["is_test"].sum())
     kept = df[~dup_mask].copy()
     audit["rows_after_dedup"] = int(len(kept))
 
-    # -- 4. refund linkage ---------------------------------------------------
+    # Link refunds to parent; refunds inherit the parent's time
     kept["parent_order_id"] = np.where(
         kept["status"] == "REFUNDED",
         kept["order_id"].str.replace(r"-R$", "", regex=True),
@@ -136,17 +122,16 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     audit["refund_parents_missing_after_dedup"] = int(
         ((kept["status"] == "REFUNDED") & parent_ts.isna()).sum()
     )
-    # refunds inherit the parent order's time (they are stamped +6h after the order)
     kept["effective_ts_ist"] = parent_ts.fillna(kept["created_at_ist"])
 
-    # -- 5. drop test orders -------------------------------------------------
+    # Drop test orders
     n_test_after_dedup = int(kept["is_test"].sum())
     kept = kept[~kept["is_test"]].copy()
     audit["test_rows_filtered_after_dedup"] = n_test_after_dedup
     audit["test_rows_removed_total"] = n_test_raw
     audit["rows_after_cleaning"] = int(len(kept))
 
-    # -- 6. derived columns (from effective attribution time) ----------------
+    # Derived columns use effective (parent) time
     eff = kept["effective_ts_ist"]
     kept["hour_ist"] = eff.dt.hour.astype("int16")
     kept["is_night"] = eff.dt.hour.isin(list(NIGHT_HOURS))
@@ -160,16 +145,15 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     )
     kept["is_on_time"] = on_time
 
-    # -- final projection ----------------------------------------------------
     kept = kept.drop(columns=["city"]).rename(
         columns={"created_at": "created_at_raw", "city_canon": "city"}
     )
     final = kept[FINAL_COLS].reset_index(drop=True).copy()
-    # force object-typed string column with None (-> SQL NULL) for nullable text
+    # Nullable text as object + None so DuckDB writes SQL NULL
     final["promo_code"] = final["promo_code"].astype(object).where(final["promo_code"].notna(), None)
     final["parent_order_id"] = final["parent_order_id"].astype(object)
 
-    # -- summary facts --------------------------------------------------------
+    # Summary facts
     audit["clean_by_status"] = {k: int(v) for k, v in final["status"].value_counts().items()}
     audit["clean_by_source_system"] = {k: int(v) for k, v in final["source_system"].value_counts().items()}
     audit["clean_city_variants"] = sorted(final["city"].unique().tolist())
@@ -196,9 +180,6 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     return final, audit
 
 
-# --------------------------------------------------------------------------- #
-# SQL engine + parity
-# --------------------------------------------------------------------------- #
 def run_sql_engine(con) -> None:
     os.chdir(ROOT)  # SQL uses repo-relative data/raw/orders.csv
     con.execute((SQL_DIR / "clean_orders.sql").read_text())
@@ -249,7 +230,6 @@ def create_dim_views(con) -> None:
         )
 
 
-# --------------------------------------------------------------------------- #
 def main() -> None:
     PROCESSED.mkdir(parents=True, exist_ok=True)
     raw = load_raw()
@@ -263,7 +243,7 @@ def main() -> None:
     parity = check_parity(con)
     audit["parity"] = parity
 
-    # reconciliations against context.md documented facts
+    # Reconcile against facts documented in context.md
     checks = {
         "raw_rows": (EXPECTED_RAW["raw_rows"], audit["raw_rows"]),
         "utc_stamped_rows (Q11)": (EXPECTED_RAW["utc_stamped_rows"], audit["utc_stamped_rows"]),
@@ -295,7 +275,6 @@ def main() -> None:
 
     AUDIT_JSON.write_text(json.dumps(audit, indent=2, default=str))
 
-    # ---- print report -------------------------------------------------------
     print("=== CLEANING AUDIT (Zippto Night Owl) ===")
     print(f"raw rows                       : {audit['raw_rows']:,}")
     print(f"  UTC-stamped (legacy_pos)     : {audit['utc_stamped_rows']:,}   (Q11)")
@@ -331,7 +310,7 @@ def main() -> None:
     if not parity["ok"]:
         raise SystemExit("PARITY GATE FAILED — not promoting canonical table")
 
-    # ---- promote verified result to canonical table + parquet ---------------
+    # Promote the verified result to the canonical table + Parquet
     con.execute("CREATE OR REPLACE TABLE orders_clean AS SELECT * FROM orders_clean_sql")
     con.execute(f"COPY orders_clean TO '{ORDERS_PARQUET.as_posix()}' (FORMAT PARQUET)")
     create_dim_views(con)

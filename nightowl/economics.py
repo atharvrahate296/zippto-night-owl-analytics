@@ -1,17 +1,7 @@
-"""nightowl/economics.py — Zippto Night Owl: unit economics & margin waterfall engine (M2).
+"""Compute unit economics: waterfall, hour bands, city night P&L, break-even.
 
-Run:  .venv\\Scripts\\python.exe -m nightowl.economics
-Outputs: results/economics.json, reports/economics.md  (+ printed summary)
-
-Contents
-  A. Margin waterfall (since launch): GMV -> discount -> goods margin -> +fee
-     -> -refund impact -> -rider -> -packaging -> -night store cost -> CM
-     for night (00-04) vs day (04-24).
-  B. Hour-band margin table (00-04, 04-06, 06-22, 22-24).
-  C. City night margin table + store-night utilisation.
-  D. Break-even sensitivity by city: min orders/store/night, min AOV, min delivery fee.
-Cross-check: the same band aggregates are recomputed with DuckDB SQL over
-`v_margin_lines` (from sql/business_questions.sql) and asserted equal to the pandas numbers.
+Run: python -m nightowl.economics
+Outputs: results/economics.json, reports/economics.md
 """
 from __future__ import annotations
 
@@ -50,7 +40,7 @@ def build_margin_lines() -> tuple[pd.DataFrame, dict]:
     m["packaging_cost"] = np.where(is_del, pk, 0.0)
     m["band"] = band_labels(m["hour_ist"])
 
-    # store-night spine: 16 night-enabled stores x 56 nights = 896 store-nights
+    # Store-night spine: 16 night-enabled stores x 56 nights
     nights = pd.date_range("2026-09-28", "2026-11-22", freq="D")
     ne = stores[stores["night_enabled"] == True]  # noqa: E712
     spine = ne.merge(pd.DataFrame({"night_date": nights}), how="cross")
@@ -94,7 +84,7 @@ def main() -> None:
     m, meta = build_margin_lines()
     pool_total = meta["store_night_cost_total"]
 
-    # ---------------- A. overall waterfall (night vs day) -------------------
+    # A. Overall waterfall (night vs day)
     wf = {}
     for win, mask in (("night", m["is_night"]), ("day", ~m["is_night"])):
         w = waterfall(m, mask)
@@ -105,7 +95,7 @@ def main() -> None:
         w["cm_per_order"] = round(w["contribution_margin"] / w["delivered_orders"], 2)
         wf[win] = w
 
-    # ---------------- B. hour-band margin table ------------------------------
+    # B. Hour-band margin table
     band_rows = []
     for band in BANDS:
         d = m[m["band"].astype(str) == band]
@@ -123,7 +113,7 @@ def main() -> None:
         })
     bands = pd.DataFrame(band_rows)
 
-    # ---------------- C. city night table ------------------------------------
+    # C. City night margin table
     city_rows = []
     for city in sorted(m["city"].unique()):
         d = m[(m["city"] == city) & m["is_night"]]
@@ -142,7 +132,7 @@ def main() -> None:
         })
     city_tbl = pd.DataFrame(city_rows).sort_values("cm_per_night_order").reset_index(drop=True)
 
-    # ---------------- D. break-even sensitivity by city ----------------------
+    # D. Break-even sensitivity by city
     gm = meta["gm"]; pk = meta["pk"]
     be_rows = []
     for r in city_tbl.itertuples(index=False):
@@ -179,7 +169,7 @@ def main() -> None:
         })
     be = pd.DataFrame(be_rows)
 
-    # overall night break-even (all cities pooled)
+    # Overall night break-even (all cities pooled)
     wfn = wf["night"]
     var_cm_all = (wfn["net_revenue"] - wfn["rider_cost"] - wfn["packaging_cost"]) / wfn["delivered_orders"]
     overall_be = {
@@ -196,7 +186,7 @@ def main() -> None:
             + (pool_total + wfn["rider_cost"] + wfn["packaging_cost"] - wfn["net_revenue"]) / wfn["delivered_orders"], 2),
     }
 
-    # ---------------- SQL cross-check (parity gate) --------------------------
+    # SQL cross-check against v_margin_lines
     os.chdir(ROOT)
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     sql_bands = con.execute("""
@@ -208,7 +198,7 @@ def main() -> None:
         FROM v_margin_lines GROUP BY 1 ORDER BY 1
     """).df()
     con.close()
-    sql_bands = sql_bands.set_index("band").reindex(BANDS).fillna(0.0)  # bands with no orders -> zero row
+    sql_bands = sql_bands.set_index("band").reindex(BANDS).fillna(0.0)
     parity = True
     for r in bands.itertuples(index=False):
         s = sql_bands.loc[r.hour_band]
@@ -219,7 +209,6 @@ def main() -> None:
         parity = parity and ok
     print(f"SQL cross-check (v_margin_lines vs pandas band table): {'PASS' if parity else 'FAIL'}")
 
-    # ---------------- write outputs ------------------------------------------
     out = {
         "store_night_spine": {k: meta[k] for k in ("spine_rows", "nights", "stores_night_enabled",
                                                     "stores_per_city_night", "store_night_cost_total")},
@@ -229,7 +218,6 @@ def main() -> None:
     }
     (RESULTS / "economics.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
 
-    # markdown report
     def md_table(df: pd.DataFrame) -> str:
         def f(v):
             if isinstance(v, (float, np.floating)):
@@ -323,7 +311,6 @@ def main() -> None:
     ]
     (REPORTS / "economics.md").write_text("\n".join(md), encoding="utf-8")
 
-    # ---------------- console summary ----------------------------------------
     print("=== UNIT ECONOMICS (since launch) ===")
     for win in ("night", "day"):
         w = wf[win]

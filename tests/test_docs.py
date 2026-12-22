@@ -1,8 +1,6 @@
-"""tests/test_docs.py — documentation contract: curated docs must match results/*.json.
+"""Documentation contract: curated docs must match results/*.json.
 
-Run from the repo root:  uv run pytest -q tests/test_docs.py
-Requires results/*.json (committed) and data/processed/cleaning_audit.json + raw_profile.json
-(run `uv run python -m nightowl.run_pipeline` or at least profile + clean + questions first).
+Run: python -m pytest -q tests/test_docs.py
 """
 from __future__ import annotations
 
@@ -23,9 +21,6 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 MINUS = "\u2212"
 
 
-# --------------------------------------------------------------------------- #
-# Formatting helpers (match the style used in the documents)
-# --------------------------------------------------------------------------- #
 def read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
@@ -89,9 +84,6 @@ def facts() -> dict:
     }
 
 
-# --------------------------------------------------------------------------- #
-# 1. Numbers
-# --------------------------------------------------------------------------- #
 def test_headline_numbers_match_results(facts: dict) -> None:
     ans, econ, exp, halo, fc, audit, profile = (
         facts["ans"], facts["econ"], facts["exp"], facts["halo"], facts["fc"],
@@ -246,9 +238,6 @@ def test_headline_numbers_match_results(facts: dict) -> None:
     assert not missing, "Numbers in curated docs no longer match results/*.json:\n  " + "\n  ".join(missing)
 
 
-# --------------------------------------------------------------------------- #
-# 2. Links, commands, modules, index, stale tokens
-# --------------------------------------------------------------------------- #
 LINK_DOCS = (
     ["README.md", "CHANGELOG.md", "data/raw/README.md"]
     + sorted(str(p.relative_to(ROOT)).replace("\\", "/") for p in (ROOT / "docs").glob("*.md"))
@@ -300,10 +289,50 @@ def test_commands_and_modules_exist() -> None:
     assert not missing, "Documented commands reference missing modules/paths:\n  " + "\n  ".join(missing)
 
 
-def test_docs_folder_is_submission_scoped() -> None:
+def test_docs_and_reports_are_submission_scoped() -> None:
     # The docs folder is kept to submission-essential references only.
     pages = sorted(p.name for p in (ROOT / "docs").glob("*.md"))
     assert pages == ["METHODOLOGY.md", "problem_statement.md"], f"unexpected docs pages: {pages}"
+
+    # Reports are limited to the PS deliverables: answer table + CFO memo + report,
+    # AI judgment, unit economics (M2), experiment readout (M4), and bonus evidence.
+    # nl2sql.md is optional and only appears after a live Gemini benchmark run.
+    required_reports = {
+        "ai_judgment.md",
+        "answer_table.md",
+        "cfo_memo.md",
+        "economics.md",
+        "experiment.md",
+        "forecast.md",
+        "halo.md",
+        "report.md",
+    }
+    allowed_reports = required_reports | {"nl2sql.md"}
+    actual_reports = {p.name for p in (ROOT / "reports").iterdir()}
+    assert required_reports <= actual_reports, f"missing reports: {sorted(required_reports - actual_reports)}"
+    assert actual_reports <= allowed_reports, f"extra reports outside project scope: {sorted(actual_reports - allowed_reports)}"
+    assert all(name.endswith(".md") for name in actual_reports), "reports/ must contain only Markdown deliverables"
+
+    # Monitor the codebase: every module write to REPORTS/RESULTS must stay inside the scoped sets.
+    allowed_results = {
+        "answers.json",
+        "economics.json",
+        "experiment.json",
+        "forecast.csv",
+        "forecast.json",
+        "halo.json",
+        "nl2sql.json",
+    }
+    report_code_targets: set[str] = set()
+    result_code_targets: set[str] = set()
+    for py in (ROOT / "nightowl").glob("*.py"):
+        code = py.read_text(encoding="utf-8")
+        report_code_targets.update(re.findall(r"REPORTS\s*/\s*[\"']([^\"']+)[\"']", code))
+        result_code_targets.update(re.findall(r"RESULTS\s*/\s*[\"']([^\"']+)[\"']", code))
+    assert report_code_targets <= allowed_reports, f"code writes unscoped reports: {sorted(report_code_targets - allowed_reports)}"
+    assert result_code_targets <= allowed_results, f"code writes unscoped results: {sorted(result_code_targets - allowed_results)}"
+    actual_results = {p.name for p in (ROOT / "results").iterdir()}
+    assert actual_results <= allowed_results, f"extra results outside project scope: {sorted(actual_results - allowed_results)}"
 
     # Official brief is preserved verbatim: key sections and the 12 questions must be present.
     brief = read("docs/problem_statement.md")

@@ -1,30 +1,7 @@
-"""nightowl/forecast.py — Bonus 2: 4-week night demand forecast with rolling-origin backtest. (M5 / Bonus)
+"""Bonus 2: 4-week night demand forecast with rolling-origin backtest.
 
-Run:  .venv\\Scripts\\python.exe -m nightowl.forecast
-Outputs: results/forecast.csv, results/forecast.json, reports/forecast.md  (+ printed summary)
-
-Task
-  Forecast daily night delivered orders (00:00-04:00 IST) for each city (and the
-  aggregate total) for the next 28 days: weeks 17-20 = 2026-11-23 .. 2026-12-20.
-  History: 56 days (weeks 9-16, 2026-09-28 .. 2026-11-22) x 5 series.
-
-Models (all fitted / forecast per series, rolling origin)
-  1. Seasonal Naive            yhat_{t+h} = y_{t+h-7}
-  2. 14-day Moving Average      yhat_{t+h} = mean(last 14 observations)
-  3. Holt-Winters               additive damped trend + additive weekly seasonality (period 7)
-  4a. Ridge regression          calendar + lag + rolling features (recursive multi-step)
-  4b. LightGBM regressor        same features + trend index + weekend (recursive multi-step)
-  Prediction intervals: split-conformal from the rolling-origin backtest residuals,
-  bucketed by forecast week (h = 1-7, 8-14, 15-21, 22-28), asymmetric 80% & 95%.
-
-Backtest — rolling origin on weeks 13-16
-  Origins at the end of weeks 12, 13, 14, 15 (day index 28, 35, 42, 49). At each
-  origin every model is re-fitted on data up to the origin and forecasts up to
-  28 days ahead. Every forecast made for a day in weeks 13-16 is scored:
-  MAE, RMSE, WAPE and sMAPE. Two views are reported:
-    * 4-week horizon: all origins, all available days
-    * 2-week horizon: only h = 1..14 from each origin
-  Lowest-WAPE model per series becomes that series' production model.
+Run: python -m nightowl.forecast
+Outputs: results/forecast.csv, results/forecast.json, reports/forecast.md
 """
 from __future__ import annotations
 
@@ -53,9 +30,6 @@ SEED = 42
 warnings.filterwarnings("ignore")
 
 
-# --------------------------------------------------------------------------- #
-# data
-# --------------------------------------------------------------------------- #
 def load_series() -> dict[str, pd.Series]:
     oc = pd.read_parquet(
         ORDERS_PARQUET,
@@ -74,7 +48,7 @@ def load_series() -> dict[str, pd.Series]:
 
 
 def load_fd_share(series_index) -> pd.Series:
-    """Share of night orders placed by free_delivery users, per city per day (known covariate)."""
+    """Share of night orders from free_delivery users per city per day."""
     oc = pd.read_parquet(ORDERS_PARQUET, columns=["order_id", "customer_id", "city", "status", "is_night",
                                                    "is_since_launch", "effective_ts_ist"])
     oc = oc[oc["status"].eq("DELIVERED") & oc["is_night"] & oc["is_since_launch"]]
@@ -88,9 +62,6 @@ def load_fd_share(series_index) -> pd.Series:
     return sh
 
 
-# --------------------------------------------------------------------------- #
-# metrics
-# --------------------------------------------------------------------------- #
 def metrics(y: np.ndarray, yhat: np.ndarray) -> dict:
     y, yhat = np.asarray(y, float), np.asarray(yhat, float)
     e = y - yhat
@@ -105,24 +76,17 @@ def metrics(y: np.ndarray, yhat: np.ndarray) -> dict:
     }
 
 
-# --------------------------------------------------------------------------- #
-# models: fit on train series (length T), forecast H steps
-#   origin date = START + (T-1) days; target dates t = START + T .. START+T+H-1
-# --------------------------------------------------------------------------- #
 def forecast_models(y: np.ndarray, fd_last7: float, H: int, T_index: int) -> dict[str, np.ndarray]:
-    """Return dict model_name -> H-step forecast. T_index = global day index of first future day."""
+    """Return model_name -> H-step forecast for a training series of length T."""
     y = np.asarray(y, float)
     T = len(y)
     preds: dict[str, np.ndarray] = {}
 
-    # 1. seasonal naive
     sn = np.array([y[T - 7 + (h % 7)] for h in range(H)], float)
     preds["SeasonalNaive"] = sn
 
-    # 2. 14-day moving average
     preds["MA14"] = np.full(H, float(np.mean(y[-14:])))
 
-    # 3. Holt-Winters
     try:
         hw = ExponentialSmoothing(y, trend="add", damped_trend=True, seasonal="add",
                                   seasonal_periods=7, initialization_method="estimated").fit(optimized=True)
@@ -136,9 +100,7 @@ def forecast_models(y: np.ndarray, fd_last7: float, H: int, T_index: int) -> dic
             hwf = sn.copy()
     preds["HoltWinters"] = np.clip(hwf, 0, None)
 
-    # 4. ML feature models (recursive multi-step).
-    #    Linear Ridge gets day-of-week one-hots and NO raw trend index: a linear trend cannot be
-    #    extrapolated safely 4 weeks out. Tree models can use the trend index + dow + weekend.
+    # Ridge omits trend to avoid unsafe extrapolation; trees may use the trend index
     def features_tree(hist: np.ndarray, idx: int) -> list[float]:
         d = START + pd.Timedelta(days=idx)
         return [
@@ -162,7 +124,7 @@ def forecast_models(y: np.ndarray, fd_last7: float, H: int, T_index: int) -> dic
         ytr = y[rows_idx]
         for name, model, feat in (
             ("Ridge", make_pipeline(StandardScaler(), Ridge(alpha=50.0)), features_linear),
-            # shallow trees / low leaves for small-sample stability (not tuned on the holdout)
+            # Shallow trees for small-sample stability; not tuned on holdout
             ("LightGBM", LGBMRegressor(n_estimators=50, learning_rate=0.05, num_leaves=4, min_child_samples=10,
                                        subsample=0.9, colsample_bytree=0.9, random_state=SEED, verbose=-1), features_tree),
         ):
@@ -182,7 +144,7 @@ def forecast_models(y: np.ndarray, fd_last7: float, H: int, T_index: int) -> dic
 def run_backtest(series: dict[str, pd.Series], fd: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     rows = []
     for origin in ORIGINS:
-        T = origin                                  # last training day index = origin (0-based) -> length origin+1
+        T = origin  # 0-based index of the last training day
         for name, s in series.items():
             y_all = s.to_numpy(float)
             train = y_all[: T + 1]
@@ -192,14 +154,14 @@ def run_backtest(series: dict[str, pd.Series], fd: pd.DataFrame) -> tuple[pd.Dat
             for model, pf in preds.items():
                 for h in range(1, HORIZON + 1):
                     target_idx = T + h
-                    if target_idx >= N_HIST:        # no actual available (weeks 13-16 = idx 28..55)
+                    if target_idx >= N_HIST:
                         break
                     rows.append({"origin": origin, "origin_date": (START + pd.Timedelta(days=T)).date().isoformat(),
                                  "series": name, "model": model, "h": h, "target_idx": target_idx,
                                  "date": (START + pd.Timedelta(days=target_idx)).date().isoformat(),
                                  "y": float(y_all[target_idx]), "yhat": float(pf[h - 1])})
     bt = pd.DataFrame(rows)
-    bt["week_idx"] = bt["target_idx"] // 7 + 1           # 1-based week of the target date (weeks 13..16)
+    bt["week_idx"] = bt["target_idx"] // 7 + 1  # 1-based week
     return bt
 
 
@@ -212,7 +174,6 @@ def score(bt: pd.DataFrame, max_h: int | None = None) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
-# --------------------------------------------------------------------------- #
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     series = load_series()
@@ -223,20 +184,18 @@ def main() -> None:
     bench4 = score(bt, None)
     bench2 = score(bt, 14)
 
-    # ---- per-series model selection (lowest WAPE over the 4-week horizon) ----
+    # Pick the lowest-WAPE model per series
     sel = (bench4.sort_values(["series", "WAPE_pct"]).groupby("series", as_index=False).first())
     prod_model = dict(zip(sel["series"], sel["model"]))
 
-    # overall leaderboard (equal weight across series: average metric of a model)
     def overall(b: pd.DataFrame) -> pd.DataFrame:
         return (b.groupby("model")[["MAE", "RMSE", "WAPE_pct", "sMAPE_pct", "bias"]]
                 .mean().reset_index().sort_values("WAPE_pct"))
 
     ov4, ov2 = overall(bench4), overall(bench2)
-    # "total-series" leaderboard (the aggregate demand number)
     tot4 = bench4[bench4["series"] == "Total"].sort_values("WAPE_pct").reset_index(drop=True)
 
-    # ---- conformal prediction intervals from backtest residuals of each series' chosen model ----
+    # Split-conformal intervals from selected-model backtest residuals
     bt["produced"] = [m == prod_model[s] for s, m in zip(bt["series"], bt["model"])]
     bp = bt[bt["produced"]].copy()
     bp["abs_res"] = (bp["y"] - bp["yhat"]).abs()
@@ -245,11 +204,11 @@ def main() -> None:
     for wk, g in bp.groupby("h_week"):
         q80[int(wk)] = float(g["abs_res"].quantile(0.80))
         q95[int(wk)] = float(g["abs_res"].quantile(0.95))
-    # empirical coverage check on the backtest
+    # Empirical coverage on the backtest
     cov80 = float((bp["abs_res"] <= bp["h_week"].map(q80)).mean())
     cov95 = float((bp["abs_res"] <= bp["h_week"].map(q95)).mean())
 
-    # ---- final forecasts on all 56 days -> 28 future days ----
+    # Forecast the 28 future days
     future_dates = pd.date_range(FUTURE_START, periods=HORIZON, freq="D")
     fc_rows = []
     for name, s in series.items():
@@ -269,7 +228,6 @@ def main() -> None:
     fc = pd.DataFrame(fc_rows)
     fc.to_csv(RESULTS / "forecast.csv", index=False)
 
-    # weekly scenario summary (sum of daily yhat and PIs within each week) for each city + total
     weekly = []
     for (series_, wk), g in fc.groupby(["series", "week"]):
         weekly.append({"series": series_, "week": int(wk), "week_start": g["date"].min(),
@@ -287,7 +245,6 @@ def main() -> None:
     four_week["vs_last_4wk_pct"] = 100 * (four_week["yhat_4wk"] / four_week["last_4wk_actual"] - 1)
     four_week = four_week.sort_values("yhat_4wk", ascending=False).reset_index(drop=True)
 
-    # per-week x model WAPE on the backtest (useful diagnostic)
     bt["h_week"] = ((bt["h"] - 1) // 7 + 1).astype(int)
     hw_wape = (bt.groupby(["model", "h_week"]).apply(lambda g: 100 * g["y"].sub(g["yhat"]).abs().sum() / g["y"].sum(),
                                                      include_groups=False).rename("WAPE_pct").reset_index())
@@ -311,7 +268,6 @@ def main() -> None:
     }
     (RESULTS / "forecast.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
 
-    # ---------------- markdown ----------------
     def md_table(df: pd.DataFrame, nd: int = 2) -> str:
         cols = list(df.columns)
         lines = ["| " + " | ".join(cols) + " |", "|" + "|".join([" :--- "] * len(cols)) + "|"]
@@ -377,7 +333,6 @@ def main() -> None:
            "coverage is guaranteed out-of-sample on exchangeable days, and we verify it empirically above._", ""]
     (REPORTS / "forecast.md").write_text("\n".join(md), encoding="utf-8")
 
-    # ---------------- console ----------------
     print("=== BACKTEST LEADERBOARD: 4-WEEK HORIZON (mean across 5 series) ===")
     print(ov4[["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct", "bias"]].round(3).to_string(index=False))
     print("\n=== 2-WEEK HORIZON ===")

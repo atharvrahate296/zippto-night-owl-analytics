@@ -1,11 +1,7 @@
-"""app/dashboard.py — Zippto Night Owl: thin Streamlit presentation layer.
+"""Streamlit dashboard: read-only presentation over results/ and DuckDB.
 
-Run:  .venv\\Scripts\\streamlit.exe run app/dashboard.py
-Optional: set GEMINI_API_KEY (or .streamlit/secrets.toml) to enable the live Ask-the-Data tab.
-
-The dashboard owns no analysis logic: numbers come from the reproducible artifacts
-(results/answers.json, results/economics.json, results/experiment.json, results/halo.json, results/forecast.csv/json, results/nl2sql.json)
-and from read-only DuckDB queries against orders_clean for the filtered views.
+Run: python -m streamlit run app/dashboard.py
+Optional: GEMINI_API_KEY (or .streamlit/secrets.toml) enables live Ask-the-Data.
 """
 from __future__ import annotations
 
@@ -20,7 +16,7 @@ import duckdb
 import pandas as pd
 import streamlit as st
 
-# Allow `streamlit run app/dashboard.py` from a fresh checkout (Streamlit puts app/ on sys.path).
+# Let `streamlit run app/dashboard.py` import the nightowl package
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -34,13 +30,9 @@ CITIES = ["All", "Bengaluru", "Gurugram", "Hyderabad", "Mumbai"]
 DAY_PARTS = {"All hours": None, "Night (00:00-03:59)": "night", "Day (04:00-23:59)": "day"}
 
 
-# --------------------------------------------------------------------------- #
-# data access
-# --------------------------------------------------------------------------- #
 @st.cache_resource
 def get_con():
-    # On a fresh clone (e.g. Streamlit Community Cloud) the warehouse does not exist yet:
-    # rebuild it from the tracked raw dataset with the same script used locally.
+    # Streamlit Cloud starts without the warehouse, so build it on first load
     if not DUCKDB_PATH.exists():
         with st.spinner("First run: building the cleaned DuckDB warehouse from data/raw/orders.csv ..."):
             subprocess.run([sys.executable, "-m", "nightowl.clean"], cwd=str(ROOT), check=True)
@@ -133,9 +125,6 @@ def city_summary(city: str) -> pd.DataFrame:
     """, params).df()
 
 
-# --------------------------------------------------------------------------- #
-# sidebar
-# --------------------------------------------------------------------------- #
 st.sidebar.title("🌙 Zippto Night Owl")
 st.sidebar.caption("India AI Open · Round 2 · Data Analyst")
 city = st.sidebar.selectbox("City", CITIES)
@@ -156,9 +145,7 @@ nl = load_json("results/nl2sql.json")
 
 tabs = st.tabs(["📊 Executive & Unit Economics", "🧪 Experiment & Novelty", "🔮 4-Week Forecast", "💬 Ask the Data"])
 
-# --------------------------------------------------------------------------- #
-# Tab 1 — Executive & Unit Economics
-# --------------------------------------------------------------------------- #
+# Tab 1: executive and unit economics
 with tabs[0]:
     st.subheader("Executive overview")
     k = kpis(city, weeks, part, group)
@@ -248,9 +235,7 @@ with tabs[0]:
         piv = cs.pivot(index="night_date", columns="city", values="night_orders").fillna(0)
         st.line_chart(piv, height=220)
 
-# --------------------------------------------------------------------------- #
-# Tab 2 — Experiment & Novelty
-# --------------------------------------------------------------------------- #
+# Tab 2: experiment, novelty and halo
 with tabs[1]:
     st.subheader("Free-delivery experiment — causal readout (ITT, weeks 9–16)")
     if exp:
@@ -316,9 +301,7 @@ with tabs[1]:
         c3.metric("PSM ATT (day orders/user)", f"{halo['psm']['att']['att_post_day_orders']:+.3f}", f"p={halo['psm']['att']['p']:.3f} · naive {halo['psm']['att']['naive_diff_post_day_orders']:+.3f}")
         st.caption("Verdict: no daytime halo and no cannibalisation — the night lift is incremental at the night day-part.")
 
-# --------------------------------------------------------------------------- #
-# Tab 3 — Forecast
-# --------------------------------------------------------------------------- #
+# Tab 3: forecast
 with tabs[2]:
     st.subheader("4-week night demand forecast — weeks 17–20 (23 Nov – 20 Dec 2026)")
     fcf = load_csv("results/forecast.csv")
@@ -355,9 +338,7 @@ with tabs[2]:
                        f"Conformal coverage on holdout: 80% PI → {100*c['backtest_coverage_80']:.1f}%, 95% PI → {100*c['backtest_coverage_95']:.1f}%. "
                        "Night demand is flat and low-seasonality: ML ties the 14-day moving average (see reports/forecast.md).")
 
-# --------------------------------------------------------------------------- #
-# Tab 4 — Ask the Data (NL-to-SQL)
-# --------------------------------------------------------------------------- #
+# Tab 4: Ask the Data (NL-to-SQL)
 with tabs[3]:
     st.subheader("Ask the Data — schema-grounded NL-to-SQL over DuckDB")
     st.caption("Questions are translated to ONE read-only DuckDB SELECT over orders_clean and the clean views, executed in a sandbox, "
@@ -393,7 +374,7 @@ with tabs[3]:
             mod = nl2sql_mod
             con = get_con()
             if not api_key:
-                # offline fallback: if the question is in the gold set, show the reference SQL + answer
+                # Offline fallback: show the reference SQL for gold-set questions
                 g = next((x for x in mod.load_gold_expected(con) if x["question"].lower() == question.lower()), None)
                 if g:
                     ref_sql = g.get("gold_sql") or con.execute(

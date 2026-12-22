@@ -1,20 +1,7 @@
--- sql/business_questions.sql — Zippto Night Owl: the 12 business questions (DuckDB SQL engine)
--- Run from repo root:  duckdb data/processed/zippto.duckdb -c ".read sql/business_questions.sql"
--- Then: SELECT * FROM q01; ... SELECT * FROM q12;
---
--- Requires canonical `orders_clean` + dim views (created by nightowl/clean.py).
--- Views created: cost_sheet, v_margin_lines, night_calendar, store_night_spine,
---                store_night_activity, q01 .. q12, q12_lift
--- Conventions:
---   * "delivered orders"  = orders_clean WHERE status='DELIVERED' (deduped, non-test, IST)
---   * "since launch"      = is_since_launch (effective_ts_ist >= 2026-09-28 00:00 IST)
---   * refunds (-R rows) inherit the parent order's time -> is_night / is_since_launch
---   * margin constants come from data/raw/cost_sheet.json + data/raw/cost_rider_by_hour.csv
---     (cost_sheet via read_json_auto below so numbers are never hard-coded)
-
--- ---------------------------------------------------------------------------
--- Reference / helper views
--- ---------------------------------------------------------------------------
+-- Zippto Night Owl: 12 business questions over orders_clean (DuckDB SQL engine)
+-- Run: duckdb data/processed/zippto.duckdb -c ".read sql/business_questions.sql"
+-- Requires orders_clean + dim views from nightowl/clean.py.
+-- Refund rows inherit the parent order time; margin constants come from data/raw/.
 CREATE OR REPLACE VIEW cost_sheet AS
 SELECT * FROM read_json_auto('data/raw/cost_sheet.json');
 
@@ -63,17 +50,13 @@ LEFT JOIN cost_rider_by_hour cr ON cr.hour = o.hour_ist
 WHERE o.status IN ('DELIVERED', 'REFUNDED')
   AND o.is_since_launch;
 
--- ---------------------------------------------------------------------------
 -- Q1. Total cleaned delivered orders (all 16 weeks)
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q01 AS
 SELECT COUNT(*) AS delivered_orders
 FROM orders_clean
 WHERE status = 'DELIVERED';
 
--- ---------------------------------------------------------------------------
 -- Q2. Net GMV (GMV minus refunds) by city since launch, ranked
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q02 AS
 SELECT
     city,
@@ -88,9 +71,7 @@ WHERE status IN ('DELIVERED', 'REFUNDED')
 GROUP BY city
 ORDER BY net_gmv DESC;
 
--- ---------------------------------------------------------------------------
 -- Q3. Night share of delivered orders since launch (%)
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q03 AS
 SELECT
     COUNT(*)                                                          AS delivered_orders_since_launch,
@@ -100,9 +81,7 @@ FROM orders_clean
 WHERE status = 'DELIVERED'
   AND is_since_launch;
 
--- ---------------------------------------------------------------------------
 -- Q4. Average order value (GMV) of night vs day orders since launch
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q04 AS
 SELECT
     CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window,
@@ -114,9 +93,7 @@ WHERE status = 'DELIVERED'
 GROUP BY 1
 ORDER BY 1;
 
--- ---------------------------------------------------------------------------
 -- Q5. On-time % (delivered_minutes <= promised_minutes) night vs day since launch
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q05 AS
 SELECT
     CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window,
@@ -128,11 +105,9 @@ WHERE status = 'DELIVERED'
 GROUP BY 1
 ORDER BY 1;
 
--- ---------------------------------------------------------------------------
 -- Q6. Contribution margin per order, night vs day, since launch
 --     (net revenue after discounts & refunds, minus rider cost, packaging and
 --      the full night store-cost pool including store-nights with zero orders)
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q06 AS
 WITH pool AS (
     SELECT (SELECT COUNT(*) FROM store_night_spine)
@@ -169,9 +144,7 @@ SELECT
 FROM m
 ORDER BY order_window;
 
--- ---------------------------------------------------------------------------
 -- Q7. City with the most negative contribution margin per night order
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q07 AS
 WITH pool AS (
     SELECT sp.city,
@@ -204,9 +177,7 @@ FROM w
 JOIN pool p USING (city)
 ORDER BY cm_per_night_order ASC;
 
--- ---------------------------------------------------------------------------
 -- Q8. Night repeat rate: % of night customers (since launch) with >= 2 night orders
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q08 AS
 WITH c AS (
     SELECT customer_id, COUNT(*) AS night_orders
@@ -222,9 +193,7 @@ SELECT
     ROUND(100.0 * COUNT(*) FILTER (WHERE night_orders >= 2) / COUNT(*), 2) AS night_repeat_rate_pct
 FROM c;
 
--- ---------------------------------------------------------------------------
 -- Q9. Refund rate (|refunded GMV| / delivered GMV %) night vs day since launch
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q09 AS
 SELECT
     CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window,
@@ -238,9 +207,7 @@ WHERE status IN ('DELIVERED', 'REFUNDED')
 GROUP BY 1
 ORDER BY 1;
 
--- ---------------------------------------------------------------------------
 -- Q10. Duplicate order rows removed  (raw 340,249 rows -> 336,547 unique order_ids)
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q10 AS
 SELECT COUNT(*) - COUNT(DISTINCT order_id) AS duplicate_order_rows_removed
 FROM read_csv('data/raw/orders.csv', header = true, columns = {
@@ -250,9 +217,7 @@ FROM read_csv('data/raw/orders.csv', header = true, columns = {
     'promised_minutes': 'BIGINT', 'delivered_minutes': 'DOUBLE', 'is_test': 'BOOLEAN'
 });
 
--- ---------------------------------------------------------------------------
 -- Q11. Raw rows with timestamps stamped in UTC (created_at ends with 'Z')
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q11 AS
 SELECT COUNT(*) AS utc_stamped_raw_rows
 FROM read_csv('data/raw/orders.csv', header = true, columns = {
@@ -263,10 +228,8 @@ FROM read_csv('data/raw/orders.csv', header = true, columns = {
 })
 WHERE created_at LIKE '%Z';
 
--- ---------------------------------------------------------------------------
 -- Q12. Experiment (ITT): night orders per assigned user, free_delivery vs control,
 --      and % lift.  Denominator = ALL assigned users (42,000), not just orderers.
--- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q12 AS
 WITH users AS (
     SELECT experiment_group, COUNT(*) AS assigned_users

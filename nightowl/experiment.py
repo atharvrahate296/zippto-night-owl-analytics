@@ -1,19 +1,7 @@
-"""nightowl/experiment.py — Zippto Night Owl: causal experiment readout (M4).
+"""Run the causal experiment readout: A/A balance, ITT, subgroups, novelty.
 
-Run:  .venv\\Scripts\\python.exe -m nightowl.experiment
-Outputs: results/experiment.json, reports/experiment.md  (+ printed summary)
-
-Parts
-  1. A/A balance on pre-launch weeks 1-8 (free_delivery vs control):
-     orders/user, GMV/user, AOV, city distribution, signup cohort -> Welch t / chi-square.
-  2. Primary ITT effects, weeks 9-16 night window (denominator = all 42,000 assigned users):
-     - Conversion (% assigned users with >=1 night order): two-proportion z-test + Wilson CI
-     - Frequency (night orders per assigned user): Welch t + Mann-Whitney U + 10,000-resample bootstrap CI
-     - AOV (order level) & Contribution margin per order / per user: Welch t + bootstrap CI
-  3. Subgroup heterogeneity: city and customer tenure (signup cohort).
-  4. Novelty decay: week-by-week ITT lift with 95% CIs (Poisson log-ratio SE) and
-     customer-level panel regressions  night_orders ~ treat * week  (OLS & Poisson,
-     cluster-robust SEs clustered by customer).
+Run: python -m nightowl.experiment
+Outputs: results/experiment.json, reports/experiment.md
 """
 from __future__ import annotations
 
@@ -34,9 +22,6 @@ B = 10_000          # bootstrap resamples
 CHUNK = 500
 
 
-# --------------------------------------------------------------------------- #
-# helpers
-# --------------------------------------------------------------------------- #
 def welch(x, y) -> dict:
     t, p = stats.ttest_ind(x, y, equal_var=False)
     return {"t": float(t), "p": float(p)}
@@ -66,7 +51,7 @@ def wilson(x, n) -> tuple[float, float]:
 
 
 def log_ratio_ci(mean_t, var_t, n_t, mean_c, var_c, n_c) -> tuple[float, float, float, float]:
-    """Delta-method CI for ratio of means (Welch-type SE on log scale). Returns lift%, ci_lo%, ci_hi%, z."""
+    """Log-scale delta-method CI for ratio of means: lift%, lo%, hi%, z."""
     if mean_t <= 0 or mean_c <= 0:
         return (float("nan"),) * 4
     se_log = math.sqrt(var_t / (n_t * mean_t ** 2) + var_c / (n_c * mean_c ** 2))
@@ -77,12 +62,11 @@ def log_ratio_ci(mean_t, var_t, n_t, mean_c, var_c, n_c) -> tuple[float, float, 
 
 
 def boot_weights(rng: np.random.Generator, n: int, size: int) -> np.ndarray:
-    """Non-parametric bootstrap counts: size resamples of n users -> weight matrix (size x n)."""
+    """Return bootstrap weight matrix (size x n) of resampled counts."""
     idx = rng.integers(0, n, size=(size, n))
     return np.vstack([np.bincount(row, minlength=n) for row in idx]).astype(np.float64)
 
 
-# --------------------------------------------------------------------------- #
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     t0 = time.time()
@@ -98,9 +82,7 @@ def main() -> None:
     N_t = int(users["is_treat"].sum()); N_c = int((1 - users["is_treat"]).sum())
     out: dict = {"group_sizes": {"free_delivery": N_t, "control": N_c}}
 
-    # ======================================================================
-    # 1. A/A BALANCE — pre-launch weeks 1-8
-    # ======================================================================
+    # 1. A/A balance: pre-launch weeks 1-8
     pre = oc[(oc["status"] == "DELIVERED") & (~oc["is_since_launch"])]
     pre_u = pre.groupby("customer_id").agg(pre_orders=("order_id", "count"), pre_gmv=("gmv", "sum"))
     u = users.merge(pre_u, on="customer_id", how="left")
@@ -143,16 +125,14 @@ def main() -> None:
           for name, test, stat, p, mt, mc in aa_tests]
     out["aa_balance"] = {"tests": aa, "pass": all(r["pass_p_gt_0.05"] for r in aa)}
 
-    # ======================================================================
-    # 2. PRIMARY ITT EFFECTS — night window, weeks 9-16
-    # ======================================================================
+    # 2. Primary ITT effects: night window, weeks 9-16
     nd = oc[(oc["status"] == "DELIVERED") & oc["is_since_launch"] & oc["is_night"]].copy()
     nref = oc[(oc["status"] == "REFUNDED") & oc["is_since_launch"] & oc["is_night"]].copy()
     total_orders = len(nd)
-    store_alloc_per_order = (nsc * 16 * 56) / total_orders          # fixed night store pool per night order
+    store_alloc_per_order = (nsc * 16 * 56) / total_orders
     pool = nsc * 16 * 56
 
-    # per-order economics: attach refunds (by parent order) to the delivered night order
+    # Attach refunds to the parent delivered night order
     ref_map = nref.groupby("parent_order_id")["gmv"].sum()
     nd["refund_gmv"] = nd["order_id"].map(ref_map).fillna(0.0)
     nd = nd.merge(rider, left_on="hour_ist", right_on="hour", how="left")
@@ -161,7 +141,7 @@ def main() -> None:
     nd["cm"] = nd["var_cm"] - store_alloc_per_order
     nd["is_treat"] = nd["customer_id"].map(users.set_index("customer_id")["is_treat"])
 
-    # per-user aggregate table (all 42,000 assigned users; zeros included)
+    # Per-user table: all 42,000 assigned users, zeros included
     g = nd.groupby("customer_id")
     agg = pd.DataFrame({"n": g.size(), "g": g["gmv"].sum(), "nr": g["net_rev"].sum(),
                         "rc": g["rider_cost_per_order"].sum()})
@@ -172,7 +152,6 @@ def main() -> None:
     uu["conv"] = (uu["n"] > 0).astype(int)
     gt, gc = uu[uu["is_treat"] == 1], uu[uu["is_treat"] == 0]
 
-    # --- conversion -----------------------------------------------------------
     x_t, x_c = int(gt["conv"].sum()), int(gc["conv"].sum())
     conv = two_prop_z(x_t, N_t, x_c, N_c)
     conv["treat_pct"], conv["control_pct"] = 100 * conv["p1"], 100 * conv["p2"]
@@ -182,7 +161,6 @@ def main() -> None:
     conv["diff_ci95_pp"] = [100 * v for v in conv["diff_ci95"]]
     conv["treat_orderers"], conv["control_orderers"] = x_t, x_c
 
-    # --- frequency ------------------------------------------------------------
     freq = {
         "treat_mean": float(gt["n"].mean()), "control_mean": float(gc["n"].mean()),
         "welch": welch(gt["n"], gc["n"]),
@@ -193,7 +171,6 @@ def main() -> None:
     freq["logratio"] = log_ratio_ci(freq["treat_mean"], gt["n"].var(ddof=1), N_t,
                                     freq["control_mean"], gc["n"].var(ddof=1), N_c)
 
-    # --- per-order metrics (order level) --------------------------------------
     ot, oc_ = nd[nd["is_treat"] == 1], nd[nd["is_treat"] == 0]
     aov = {"treat_mean": float(ot["gmv"].mean()), "control_mean": float(oc_["gmv"].mean()),
            "welch": welch(ot["gmv"], oc_["gmv"])}
@@ -207,7 +184,6 @@ def main() -> None:
            "welch": welch(gt["cm_user"], gc["cm_user"])}
     cmu["diff"] = cmu["treat_mean"] - cmu["control_mean"]
 
-    # --- 10,000-resample bootstrap (user level, chunked) ----------------------
     rng = np.random.default_rng(SEED)
     arr = {k: (gt[k].to_numpy(float), gc[k].to_numpy(float)) for k in ("n", "g", "nr", "rc", "pc", "conv", "cm_user")}
     boot = {k: np.empty((B, 2)) for k in ("freq", "conv", "aov", "cm_order", "cm_user")}
@@ -245,16 +221,13 @@ def main() -> None:
     cmu["lift_pct"] = 100 * (cmu["treat_mean"] / cmu["control_mean"] - 1)
     cmu["lift_ci95_bootstrap_pct"] = ci_lift(boot["cm_user"][:, 0], boot["cm_user"][:, 1])
 
-    # clean non-JSON-serialisable tuples
     for d_ in (freq, aov):
         d_["logratio"] = {"lift_pct": d_["logratio"][0], "ci95_low_pct": d_["logratio"][1],
                           "ci95_high_pct": d_["logratio"][2], "z": d_["logratio"][3]}
     out["itt"] = {"conversion": conv, "frequency": freq, "aov": aov,
                   "contribution_margin_per_order": cmo, "contribution_margin_per_user": cmu}
 
-    # ======================================================================
-    # 3. SUBGROUP HETEROGENEITY — city and tenure cohort
-    # ======================================================================
+    # 3. Subgroups: city and tenure cohort
     uu["city"] = uu["customer_id"].map(cust.set_index("customer_id")["city"])
     uu["signup_date"] = pd.to_datetime(uu["customer_id"].map(cust.set_index("customer_id")["signup_date"]))
     tenure_bins = pd.cut(uu["signup_date"], bins=[pd.Timestamp("2025-01-01"), pd.Timestamp("2025-09-28"),
@@ -283,9 +256,7 @@ def main() -> None:
 
     out["subgroups"] = {"city": subgroup_table("city"), "tenure": subgroup_table("tenure")}
 
-    # ======================================================================
-    # 3b. COVARIATE-ADJUSTED ITT + CUPED (robustness to the A/A imbalance)
-    # ======================================================================
+    # 3b. Covariate-adjusted ITT and CUPED (A/A imbalance robustness)
     import statsmodels.api as sm
 
     adj = uu.merge(u[["customer_id", "pre_orders", "pre_gmv", "pre_any", "tenure_months"]], on="customer_id", how="left")
@@ -298,7 +269,6 @@ def main() -> None:
     b_t, se_t, p_t = float(res.params["is_treat"]), float(res.bse["is_treat"]), float(res.pvalues["is_treat"])
     ci_t = res.conf_int().loc["is_treat"]
     m_c = float(adj.loc[adj["is_treat"] == 0, "n"].mean())
-    # CUPED: theta from pre-launch orders per user
     x = adj["pre_orders"].to_numpy(float)
     y = y_adj
     theta = float(np.cov(y, x, ddof=1)[0, 1] / np.var(x, ddof=1))
@@ -324,9 +294,7 @@ def main() -> None:
     adjc = out["adjusted_itt"]["regression_adjusted"]
     cup = out["adjusted_itt"]["cuped"]
 
-    # ======================================================================
-    # 4. NOVELTY DECAY
-    # ======================================================================
+    # 4. Novelty decay
     wkd = nd.merge(users[["customer_id", "is_treat"]], on="customer_id", how="left", suffixes=("", "_u"))
     weekly = []
     for wk in range(9, 17):
@@ -335,7 +303,7 @@ def main() -> None:
         if o_c == 0:
             continue
         rr = o_t / o_c
-        se = math.sqrt(1 / o_t + 1 / o_c)           # Poisson log-ratio SE
+        se = math.sqrt(1 / o_t + 1 / o_c)
         z = math.log(rr) / se
         weekly.append({
             "week": wk, "orders_treat": o_t, "orders_control": o_c,
@@ -346,14 +314,14 @@ def main() -> None:
             "z": z, "p": float(2 * (1 - stats.norm.cdf(abs(z)))),
         })
 
-    # customer x week panel (42,000 x 8), ITT
+    # Customer x week panel (42,000 x 8), ITT
     weeks = list(range(9, 17))
     cnt = wkd.groupby(["customer_id", "week_num"]).size().rename("y").reset_index()
     panel = pd.MultiIndex.from_product([users["customer_id"].to_numpy(), weeks], names=["customer_id", "week_num"]).to_frame(index=False)
     panel = panel.merge(users[["customer_id", "is_treat"]], on="customer_id", how="left")
     panel = panel.merge(cnt, on=["customer_id", "week_num"], how="left")
     panel["y"] = panel["y"].fillna(0.0)
-    panel["week_since"] = (panel["week_num"] - 8).astype(float)     # 1..8
+    panel["week_since"] = (panel["week_num"] - 8).astype(float)
     panel["inter"] = panel["is_treat"] * panel["week_since"]
 
     import statsmodels.api as sm
@@ -385,12 +353,8 @@ def main() -> None:
                           "coefs": reg_summary(pois, exp_space=True)},
     }
 
-    # ======================================================================
-    # outputs
-    # ======================================================================
     (RESULTS / "experiment.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
 
-    # ---------- markdown report ----------
     md = ["# Zippto Night Owl — Causal Experiment Readout (M4)", "",
           "_Auto-generated by `nightowl/experiment.py`. Design: 42,000 customers randomised 50/50 at launch "
           "(2026-09-28) into `free_delivery` (21,098) vs `control` (20,902). All estimates are ITT with the full "
@@ -477,7 +441,6 @@ def main() -> None:
            "shrinks week over week — i.e. a novelty effect that decays after the early weeks.", ""]
     (REPORTS / "experiment.md").write_text("\n".join(md), encoding="utf-8")
 
-    # ---------- console ----------
     print("=== 1. A/A BALANCE (pre-launch weeks 1-8) ===")
     for r in aa:
         print(f"  {'PASS' if r['pass_p_gt_0.05'] else 'FAIL'}  {r['covariate']:<36} {r['test']:<18} stat={r['stat']:8.3f}  p={r['p']:.4f}")

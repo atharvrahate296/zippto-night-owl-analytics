@@ -1,7 +1,7 @@
-"""nightowl/profile.py — raw-data profiler: verifies every data fact documented in context.md.
+"""Profile raw data and verify its facts against context.md.
 
-Run:    .venv\\Scripts\\python.exe -m nightowl.profile
-Writes: data/processed/raw_profile.json  and prints a readable summary.
+Run: python -m nightowl.profile
+Output: data/processed/raw_profile.json
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def profile() -> dict:
     o["max_occurrences"] = int(vc.max())
     o["exact_duplicate_rows"] = int(orders.duplicated().sum())
 
-    # dedup-order sensitivity: do test rows overlap duplicate ids?
+    # Do test rows overlap duplicate IDs?
     dup_ids = set(vc[vc > 1].index)
     o["test_rows_in_duplicate_ids"] = int(
         ((orders["is_test"] == True) & (orders["order_id"].isin(dup_ids))).sum()  # noqa: E712
@@ -56,7 +56,7 @@ def profile() -> dict:
     o["city_raw_variants"] = sorted(orders["city"].astype(str).unique().tolist())
     o["raw_city_variants"] = len(o["city_raw_variants"])
 
-    # timestamp parse & range (per system, converted to naive IST)
+    # Parse timestamps to IST per source system
     ts = pd.Series(pd.NaT, index=orders.index, dtype="datetime64[ns]")
     legacy = orders["source_system"] == "legacy_pos"
     ts[legacy] = (
@@ -75,14 +75,13 @@ def profile() -> dict:
     )
     o["week17_rows"] = int((ts >= pd.Timestamp("2026-11-23")).sum())
 
-    # dedup tie-determinism: after IST conversion, any duplicate id with >1 row
-    # sharing identical (created_at_ist, source_system)?
-    src_rank = (orders["source_system"] != "app").astype(int)  # app=0, legacy=1
+    # Check whether any duplicate has an unresolved tie after IST conversion
+    src_rank = (orders["source_system"] != "app").astype(int)
     tie_key = pd.DataFrame({"oid": orders["order_id"], "ts": ts, "src": src_rank})
     tie_groups = tie_key[tie_key["oid"].isin(dup_ids)].groupby(["oid", "ts", "src"]).size()
     o["dup_ids_with_remaining_ties"] = int((tie_groups > 1).sum())
 
-    # refunds linkage
+    # Refund linkage
     refunded = orders[orders["status"] == "REFUNDED"]
     parents = refunded["order_id"].str.replace(r"-R$", "", regex=True)
     delivered_ids = set(orders.loc[orders["status"] == "DELIVERED", "order_id"])
@@ -93,7 +92,7 @@ def profile() -> dict:
     o["refund_delivery_fee_all_zero"] = bool((refunded["delivery_fee"] == 0).all())
     o["refund_delivered_minutes_null"] = int(refunded["delivered_minutes"].isna().sum())
 
-    # refund vs parent alignment (attribution: refund row's own ts/city/hour vs parent)
+    # Compare refund timestamp/city/hour with the parent order
     par_mask = orders["order_id"].isin(set(parents))
     parent_ts: dict = {}
     parent_city: dict = {}
@@ -117,7 +116,7 @@ def profile() -> dict:
         sum(ts.loc[i].hour == parent_ts[oid].hour for i, oid in common.items())
     )
 
-    # nulls in key columns
+    # Null counts in key columns
     o["null_counts"] = {
         c: int(orders[c].isna().sum())
         for c in ["customer_id", "store_id", "rider_id", "gmv", "discount",
@@ -148,7 +147,7 @@ def profile() -> dict:
         set(customers["customer_id"]) == set(exp["customer_id"])
     )
 
-    # expected-value reconciliation against context.md
+    # Reconcile with context.md
     checks = {}
     aliases = {
         "app_rows": o.get("by_source_system", {}).get("app"),

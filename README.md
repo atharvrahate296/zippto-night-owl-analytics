@@ -11,8 +11,8 @@ Did Zippto's late-night **Night Owl** pilot (00:00–04:00 IST, launched 28 Sept
 | **Verdict** | Conditional-Go — halve the night-store footprint, replace blanket free delivery with targeted / minimum-basket waivers, gate at week 20 |
 | **Data** | 340,249 raw orders → 335,647 cleaned rows, 4 cities, 16 weeks (weeks 9–16 since launch) |
 | **Experiment** | 42,000 assigned users: 21,098 `free_delivery` vs 20,902 `control`, intent-to-treat |
-| **Stack** | uv · Python 3.11 · DuckDB · pandas · statsmodels · scikit-learn · LightGBM · Streamlit |
-| **Quality gates** | SQL ≡ Python parity on cleaning + Q1–Q12 · 11 pytest checks · docs ↔ results contract · CI |
+| **Stack** | Python 3.11 · DuckDB · pandas · statsmodels · scikit-learn · LightGBM · Streamlit (uv lockfile for fresh clones) |
+| **Quality gates** | SQL ≡ Python parity on cleaning + Q1–Q12 · 11 pytest checks · docs and reports scope contract · CI |
 | **Public report** | [`reports/report.md`](reports/report.md) (CFO memo + answer table + method appendix) |
 
 ---
@@ -82,9 +82,33 @@ All figures are since launch (weeks 9–16, 28 Sep – 22 Nov 2026) unless noted
 
 ## Quick start
 
-**Prerequisites:** [uv](https://docs.astral.sh/uv/) (Python package, toolchain and environment manager), Git, and PowerShell or a POSIX shell. uv provisions Python 3.11+, creates the project environment and installs dependencies — no manual virtualenv, pip or conda setup is needed. No API key is required for the core pipeline, tests or dashboard; Gemini is optional for a live NL-to-SQL run.
+### This workspace (pre-provisioned `env/`)
 
-### 1. Install uv
+All dependencies are already installed in `env/` (Python 3.11). Use that interpreter directly — do not create or recreate `.venv/`, and avoid bare `uv sync` / `uv run` here because `uv` expects `.venv/` (if you do use uv, set `UV_PROJECT_ENVIRONMENT=env` first).
+
+**Whole pipeline from one file:**
+
+```powershell
+.\env\Scripts\python.exe run.py
+```
+
+`run.py` switches to the repository root, runs `profile → clean → questions → economics → experiment → halo → forecast → report`, and writes every artifact. Optional flags: `--no-profile`, `--only report`, `--skip experiment,halo`. A plain `python run.py` also works when that Python has the dependencies, or automatically re-executes with `env/` (or `.venv/`) if present.
+
+**Tests, harness, dashboard:**
+
+```powershell
+.\env\Scripts\python.exe -m pytest -q                            # 11 tests: 6 parity/invariant + 5 docs-contract
+.\env\Scripts\python.exe -m nightowl.nl2sql --selftest          # stub generator, 15/15, writes nothing
+.\env\Scripts\python.exe -m streamlit run app/dashboard.py      # local dashboard at http://localhost:8501
+```
+
+No API key is required for the core pipeline, tests or dashboard; Gemini is optional for a live NL-to-SQL benchmark. Streamlit Community Cloud installs from `requirements.txt` (kept in sync with `pyproject.toml` / `uv.lock`).
+
+### Fresh clone (uv install path)
+
+**Prerequisites:** [uv](https://docs.astral.sh/uv/), Git, and PowerShell or a POSIX shell. uv provisions Python 3.11+, creates `.venv/` and installs every pinned dependency — no manual virtualenv, pip or conda setup is needed.
+
+**1. Install uv**
 
 **Windows (PowerShell)**
 
@@ -103,7 +127,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 Open a new terminal after installing so `uv` is on `PATH`, then confirm with `uv --version`.
 
-### 2. Clone and install the project
+**2. Clone and install**
 
 ```powershell
 git clone https://github.com/atharvrahate296/zippto-night-owl-analytics.git
@@ -111,63 +135,50 @@ cd zippto-night-owl-analytics
 uv sync
 ```
 
-The same commands work in bash/zsh. `uv sync` reads `pyproject.toml` and `uv.lock`, downloads the required Python 3.11 toolchain if necessary, creates the project environment (`.venv/`) automatically, and installs every pinned dependency. Re-run `uv sync` after pulling changes to stay in sync.
+`uv sync` reads `pyproject.toml` and `uv.lock`, downloads Python 3.11 if necessary, creates `.venv/` and installs every pinned dependency. Re-run `uv sync` after pulling changes.
 
-### 3. Reproduce everything
-
-```powershell
-uv run python -m nightowl.run_pipeline
-```
-
-`uv run` executes the command inside the project environment, so there is nothing to activate. The pipeline runs in order — `profile → clean → questions → economics → experiment → halo → forecast → report` — and writes `data/processed/`, `results/` and `reports/`. Expected wall-clock on a laptop is about 1.5–2 minutes (the experiment bootstrap is the slowest step at ~25 s). Useful flags:
+**3. Reproduce everything**
 
 ```powershell
-uv run python -m nightowl.run_pipeline --no-profile                  # skip the raw-data reconciliation
-uv run python -m nightowl.run_pipeline --only clean,questions,report # re-run selected steps
-uv run python -m nightowl.run_pipeline --skip experiment,halo        # skip named steps
+uv run python run.py
+# equivalent: uv run python -m nightowl.run_pipeline
 ```
 
-All commands run from the repository root. `nightowl.clean` must run before any analysis module: it builds the canonical warehouse (`data/processed/zippto.duckdb`) and Parquet export.
+Expected wall-clock on a laptop is about 1.5–2 minutes (the experiment bootstrap is the slowest step at ~25 s). All commands run from the repository root. `nightowl.clean` must run before any analysis module: it builds the canonical warehouse (`data/processed/zippto.duckdb`) and Parquet export. On this workspace's `env/` setup, replace `uv run python` with `.\env\Scripts\python.exe` in every command below.
 
-### 4. Run individual modules
+**4. Run individual modules**
 
 | Command | What it does | Writes |
 | :--- | :--- | :--- |
-| `uv run python -m nightowl.profile` | Re-derives every raw-data fact in `context.md` (13 checks) | `data/processed/raw_profile.json` |
-| `uv run python -m nightowl.clean` | Runs DuckDB + pandas cleaning, cell-by-cell parity gate, audit; promotes `orders_clean` | `data/processed/zippto.duckdb`, `orders_clean.parquet`, `cleaning_audit.json` |
-| `uv run python -m nightowl.questions` | Answers Q1–Q12 in SQL and pandas, asserts parity | `reports/answer_table.md`, `results/answers.json` |
-| `uv run python -m nightowl.economics` | Margin waterfall, hour bands, city night P&Ls, break-even, SQL cross-check | `reports/economics.md`, `results/economics.json` |
-| `uv run python -m nightowl.experiment` | A/A balance, ITT effects, bootstrap CIs, adjusted OLS/CUPED, subgroups, novelty decay | `reports/experiment.md`, `results/experiment.json` |
-| `uv run python -m nightowl.halo` | Experimental DiD + robustness checks + 1:1 caliper PSM | `reports/halo.md`, `results/halo.json` |
-| `uv run python -m nightowl.forecast` | Rolling-origin backtest (5 models × 5 series), conformal intervals, 4-week forecast | `reports/forecast.md`, `results/forecast.json`, `results/forecast.csv` |
-| `uv run python -m nightowl.report` | Composes the public report from the memo + answer table | `reports/report.md` |
+| `python -m nightowl.profile` | Re-derives every raw-data fact in `context.md` (13 checks) | `data/processed/raw_profile.json` |
+| `python -m nightowl.clean` | Runs DuckDB + pandas cleaning, cell-by-cell parity gate, audit; promotes `orders_clean` | `data/processed/zippto.duckdb`, `orders_clean.parquet`, `cleaning_audit.json` |
+| `python -m nightowl.questions` | Answers Q1–Q12 in SQL and pandas, asserts parity | `reports/answer_table.md`, `results/answers.json` |
+| `python -m nightowl.economics` | Margin waterfall, hour bands, city night P&Ls, break-even, SQL cross-check | `reports/economics.md`, `results/economics.json` |
+| `python -m nightowl.experiment` | A/A balance, ITT effects, bootstrap CIs, adjusted OLS/CUPED, subgroups, novelty decay | `reports/experiment.md`, `results/experiment.json` |
+| `python -m nightowl.halo` | Experimental DiD + robustness checks + 1:1 caliper PSM | `reports/halo.md`, `results/halo.json` |
+| `python -m nightowl.forecast` | Rolling-origin backtest (5 models × 5 series), conformal intervals, 4-week forecast | `reports/forecast.md`, `results/forecast.json`, `results/forecast.csv` |
+| `python -m nightowl.report` | Composes the public report from the memo + answer table | `reports/report.md` |
 
-### 5. Test and verify
+(With `env/`, prefix each command with `.\env\Scripts\python.exe`; in a uv clone, prefix with `uv run`.)
 
-```powershell
-uv run pytest -q                          # 11 tests: 6 parity/invariant + 5 docs-contract
-uv run python -m nightowl.nl2sql --selftest  # NL-to-SQL harness with stub generator (15/15, no key, writes nothing)
-```
-
-Expected: `11 passed`; selftest prints 15/15 exact matches and "no files written". See [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md#10-verification-gates) for every gate and what it proves.
-
-### 6. Launch the dashboard
+### Dashboard
 
 ```powershell
-uv run streamlit run app/dashboard.py
+.\env\Scripts\python.exe -m streamlit run app/dashboard.py
+# uv clone: uv run streamlit run app/dashboard.py
 ```
 
 Then open the local URL Streamlit prints (typically `http://localhost:8501`). The dashboard is a thin presentation layer: headline numbers come from `results/*.json` and `reports/`, while city / week / day-part / experiment filters query `orders_clean` read-only. If `data/processed/zippto.duckdb` is missing on a fresh clone, the app rebuilds it automatically with `python -m nightowl.clean` on first load. The "Ask the Data" tab uses live Gemini when a key is configured and otherwise falls back to offline reference SQL.
 
-**Deploy on Streamlit Community Cloud (optional):** create an app from `atharvrahate296/zippto-night-owl-analytics`, branch `main`, **main file path `app/dashboard.py`**. Add `GEMINI_API_KEY` under app secrets only if you want the live NL-to-SQL tab; everything else works without it. Streamlit Cloud installs from `requirements.txt` (kept in sync with `pyproject.toml` for hosts that do not use uv); local development and CI use uv.
+**Deploy on Streamlit Community Cloud (optional):** create an app from `atharvrahate296/zippto-night-owl-analytics`, branch `main`, **main file path `app/dashboard.py`**. Add `GEMINI_API_KEY` under app secrets only if you want the live NL-to-SQL tab; everything else works without it. Streamlit Cloud installs from `requirements.txt` (kept in sync with `pyproject.toml` / `uv.lock`).
 
-### 7. Optional: live NL-to-SQL benchmark
+### Optional: live NL-to-SQL benchmark
 
 **Windows (PowerShell)**
 
 ```powershell
 $env:GEMINI_API_KEY = "your-key"
-uv run python -m nightowl.nl2sql
+.\env\Scripts\python.exe -m nightowl.nl2sql
 ```
 
 **macOS / Linux**
@@ -177,7 +188,7 @@ export GEMINI_API_KEY="your-key"
 uv run python -m nightowl.nl2sql
 ```
 
-This runs the 15-question gold set against Gemini and writes `reports/nl2sql.md` and `results/nl2sql.json`. The model defaults to `gemini-2.5-flash` with fallbacks to `gemini-2.0-flash` and `gemini-2.5-pro`; override with `GEMINI_MODEL`. Without a key the rest of the project is unaffected.
+This runs the 15-question gold set against Gemini and writes `reports/nl2sql.md` and `results/nl2sql.json`. The model defaults to `gemini-2.5-flash` with fallbacks to `gemini-2.0-flash` and `gemini-2.5-pro`; override with `GEMINI_MODEL`. Without a key the rest of the project is unaffected; no live benchmark output is shipped.
 
 ---
 
@@ -186,6 +197,7 @@ This runs the 15-question gold set against Gemini and writes `reports/nl2sql.md`
 ```text
 .
 ├── README.md · CHANGELOG.md · LICENSE.md · pyproject.toml · uv.lock · requirements.txt · .gitignore
+├── run.py                    # one-file pipeline entry point (`python run.py`)
 ├── context.md · questions.md · implementation_plan.md  # problem spec, verbatim questions, original plan
 ├── .github/workflows/ci.yml  # CI: profile → clean → questions → pytest → nl2sql selftest
 ├── docs/                     # submission documentation (kept to two files)
@@ -244,6 +256,8 @@ Full problem specification: [`docs/problem_statement.md`](docs/problem_statement
 
 The `docs/` folder is intentionally limited to the two submission-essential documents:
 
+The codebase keeps module docstrings to a few lines (purpose, run command, outputs) and comments only where the reasoning is non-obvious (e.g. refund time inheritance, dedupe tie-break, nullable on-time handling).
+
 | Document | Read it for |
 | :--- | :--- |
 | [`docs/problem_statement.md`](docs/problem_statement.md) | The official Zippto Night Owl problem statement, preserved word-for-word from the competition page (overview, 12 questions, submission requirements, M1–M7, bonus and evaluation checklist) |
@@ -251,15 +265,18 @@ The `docs/` folder is intentionally limited to the two submission-essential docu
 
 ## Verification
 
+Commands below use the workspace `env/`; in a fresh uv clone use `uv run python …` / `uv run pytest -q` instead.
+
 | Gate | Command | Expected |
 | :--- | :--- | :--- |
-| Raw reconciliation | `uv run python -m nightowl.profile` | 13/13 checks pass (`ALL CHECKS PASS: True`) |
-| Cleaning + parity | `uv run python -m nightowl.clean` | 335,647 rows × 23 columns identical in DuckDB and pandas; 20/20 audit checks pass |
-| Q1–Q12 parity | `uv run python -m nightowl.questions` | 13/13 result sets match (`ALL PARITY PASS: True`) |
-| Economics cross-check | `uv run python -m nightowl.economics` | Hour-band SQL equals pandas (`sql_cross_check_pass: true`) |
-| Tests | `uv run pytest -q` | 11 passed (6 parity + 5 docs contract) |
-| NL-to-SQL harness | `uv run python -m nightowl.nl2sql --selftest` | 15/15 exact matches, no files written |
-| CI | GitHub Actions (`.github/workflows/ci.yml`) | profile → clean → questions → pytest → selftest on push / PR to `main` |
+| Raw reconciliation | `.\env\Scripts\python.exe -m nightowl.profile` | 13/13 checks pass (`ALL CHECKS PASS: True`) |
+| Cleaning + parity | `.\env\Scripts\python.exe -m nightowl.clean` | 335,647 rows × 23 columns identical in DuckDB and pandas; 20/20 audit checks pass |
+| Q1–Q12 parity | `.\env\Scripts\python.exe -m nightowl.questions` | 13/13 result sets match (`ALL PARITY PASS: True`) |
+| Economics cross-check | `.\env\Scripts\python.exe -m nightowl.economics` | Hour-band SQL equals pandas (`sql_cross_check_pass: true`) |
+| Tests | `.\env\Scripts\python.exe -m pytest -q` | 11 passed (6 parity + 5 docs/reports contract) |
+| Reports scope | `.\env\Scripts\python.exe -m pytest -q tests/test_docs.py` | `reports/` contains only the 8 scoped Markdown deliverables (plus optional live `nl2sql.md`) |
+| NL-to-SQL harness | `.\env\Scripts\python.exe -m nightowl.nl2sql --selftest` | 15/15 exact matches, no files written |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) | `uv sync --frozen` → profile → clean → questions → pytest → selftest on push / PR to `main` |
 
 Details and known gaps: [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md#10-verification-gates).
 

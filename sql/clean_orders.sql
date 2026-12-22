@@ -1,15 +1,6 @@
--- sql/clean_orders.sql — Zippto Night Owl: canonical cleaning (DuckDB SQL engine)
--- Run from repo root:  duckdb data/processed/zippto.duckdb -c ".read sql/clean_orders.sql"
--- Produces table `orders_clean_sql` (Python twin: nightowl/clean.py -> `orders_clean_py`;
--- nightowl/clean.py runs both engines and asserts exact row-level parity).
---
--- Pipeline (identical order in both engines):
---   1. parse created_at -> created_at_ist   (legacy_pos is UTC 'Z' -> +05:30; app is IST)
---   2. canonicalise city                     (13 raw variants -> 4 cities)
---   3. deduplicate by order_id               (latest IST wins; tie -> 'app' preferred)
---   4. link refunds (-R suffix) to parent    (refund inherits parent order time)
---   5. drop test orders (is_test)
---   6. derive hour_ist, is_night, is_since_launch, week_num, is_on_time
+-- Zippto Night Owl: canonical cleaning in DuckDB, mirroring nightowl/clean.py
+-- Run: duckdb data/processed/zippto.duckdb -c ".read sql/clean_orders.sql"
+-- Order: parse IST -> canonicalise city -> dedupe -> link refunds -> drop tests -> derive fields
 
 CREATE OR REPLACE TABLE orders_clean_sql AS
 WITH raw AS (

@@ -1,13 +1,7 @@
-"""nightowl/questions.py — Zippto Night Owl: the 12 business questions (Python engine + SQL parity).
+"""Answer Q1-Q12 in SQL and pandas, assert parity, write the answer table.
 
-Run:  .venv\\Scripts\\python.exe -m nightowl.questions
-
-  1. Executes sql/business_questions.sql in DuckDB -> views q01..q12, q12_lift.
-  2. Independently recomputes every answer in pandas from orders_clean.parquet
-     (+ cost files, stores, experiment_assignment).
-  3. PARITY GATE: asserts SQL result == Python result for every cell of every question.
-  4. Writes results/answers.json (machine-readable) and answers.md (answer table with the
-     SQL query that produced each answer — queries pulled straight from the .sql file).
+Run: python -m nightowl.questions
+Outputs: results/answers.json, reports/answer_table.md
 """
 from __future__ import annotations
 
@@ -52,9 +46,6 @@ QUESTIONS = {
 }
 
 
-# --------------------------------------------------------------------------- #
-# Python engine (pandas) — fully independent recomputation from Parquet
-# --------------------------------------------------------------------------- #
 def py_answers() -> dict[int, pd.DataFrame]:
     oc = pd.read_parquet(ORDERS_PARQUET)
     stores = pd.read_csv(RAW_DIR / "stores.csv")
@@ -109,18 +100,18 @@ def py_answers() -> dict[int, pd.DataFrame]:
         "on_time_pct": (100.0 * q5["mean"]).round(2),
     }).sort_values("order_window").reset_index(drop=True)
 
-    # ---- margin lines (delivered + attributed refunds, since launch) --------
+    # Margin lines: delivered orders + refunds attributed by parent time
     m = dl.merge(rider, left_on="hour_ist", right_on="hour", how="left")
     m["net_revenue"] = gm * (m["gmv"] - m["discount"]) + m["delivery_fee"]
     is_del = m["status"] == "DELIVERED"
     m["rider_cost"] = np.where(is_del, m["rider_cost_per_order"], 0.0)
     m["packaging_cost"] = np.where(is_del, pk, 0.0)
 
-    # store-night spine: night-enabled stores x 56 nights (2026-09-28..2026-11-22)
+    # Store-night spine: night-enabled stores x 56 nights
     nights = pd.date_range("2026-09-28", "2026-11-22", freq="D")
     ne_stores = stores[stores["night_enabled"] == True]  # noqa: E712
     spine = ne_stores.merge(pd.DataFrame({"night_date": nights}), how="cross")
-    pool_total = len(spine) * nsc                       # 896 * 2300 = 2,060,800
+    pool_total = len(spine) * nsc
     pool_city = spine.groupby("city").size() * nsc
 
     # Q6
@@ -172,12 +163,12 @@ def py_answers() -> dict[int, pd.DataFrame]:
                      "refund_rate_pct": round(100.0 * ref / dgm, 2)})
     out[9] = pd.DataFrame(rows)
 
-    # Q10 / Q11 — raw file facts
+    # Q10 / Q11: raw file facts
     raw = pd.read_csv(RAW_DIR / "orders.csv", dtype={"created_at": "str"})
     out[10] = pd.DataFrame({"duplicate_order_rows_removed": [int(len(raw) - raw["order_id"].nunique())]})
     out[11] = pd.DataFrame({"utc_stamped_raw_rows": [int(raw["created_at"].str.endswith("Z").sum())]})
 
-    # Q12 (ITT: all assigned users in the denominator)
+    # Q12: intent-to-treat, all assigned users in denominator
     users = exp.groupby("experiment_group")["customer_id"].nunique()
     night_orders = (
         d[d["is_night"]].merge(exp[["customer_id", "experiment_group"]], on="customer_id", how="inner")
@@ -195,9 +186,6 @@ def py_answers() -> dict[int, pd.DataFrame]:
     return out
 
 
-# --------------------------------------------------------------------------- #
-# SQL engine + comparison
-# --------------------------------------------------------------------------- #
 def sql_answers(con) -> dict:
     os.chdir(ROOT)
     con.execute((SQL_DIR / "business_questions.sql").read_text())
@@ -230,9 +218,6 @@ def frames_match(key, a: pd.DataFrame, b: pd.DataFrame) -> tuple[bool, list]:
     return len(issues) == 0, issues
 
 
-# --------------------------------------------------------------------------- #
-# Markdown rendering
-# --------------------------------------------------------------------------- #
 def fmt(v) -> str:
     if isinstance(v, (bool, np.bool_)):
         return str(bool(v))
@@ -309,14 +294,12 @@ def main() -> None:
     all_ok = all(v["ok"] for v in parity.values())
     print(f"ALL PARITY PASS: {all_ok}")
 
-    # headline answers
     print("\n=== ANSWERS ===")
     for i in range(1, 13):
         print(f"Q{i:<2} {headline(i, sql[i])}")
     lift = float(sql["12_lift"].iloc[0, 0])
     print(f"    lift (free_delivery vs control) = +{lift:.2f}%")
 
-    # ---- machine-readable ----------------------------------------------------
     out_json = {
         "parity_all_pass": all_ok,
         "parity": parity,
@@ -328,7 +311,6 @@ def main() -> None:
     }
     (RESULTS / "answers.json").write_text(json.dumps(out_json, indent=2, default=str), encoding="utf-8")
 
-    # ---- answer table markdown ------------------------------------------------
     md = [
         "# Zippto Night Owl — Answers to the 12 business questions",
         "",

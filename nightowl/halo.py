@@ -1,24 +1,7 @@
-"""nightowl/halo.py — Bonus 1: Daytime halo & habit formation (DiD + PSM). (M5 / Bonus)
+"""Bonus 1: daytime halo analysis using DiD (experiment) and PSM (contrast).
 
-Run:  .venv\\Scripts\\python.exe -m nightowl.halo
-Outputs: results/halo.json, reports/halo.md  (+ printed summary)
-
-Question: does the night launch (free-delivery experiment) create a *daytime halo* —
-i.e. do customers order more during the day too — or is it cannibalisation?
-
-Design
-  A. Experimental DiD (gold standard — random assignment, no selection bias):
-       DayOrders_it = a + b1*Treat_i + b2*Post_t + delta*(Treat_i x Post_t) + e_it
-     i = 42,000 experiment users, t = pre (weeks 1-8) / post (weeks 9-16).
-     Outcome: daytime delivered orders (04:00-23:59 IST) per user, plus daytime GMV,
-     AOV and any-order rate. OLS with SEs clustered by customer. 10,000-resample
-     bootstrap of the 4-cell difference as a distribution-free check.
-  B. Observational PSM contrast (shows what naive selection bias looks like):
-       "adopters" (>=1 night order post-launch) vs "non-adopters" among customers
-       active pre-launch. 1:1 nearest-neighbour propensity matching on pre-launch
-       behaviour (orders, GMV, AOV, active weeks, recency), tenure and city,
-       caliper = 0.2 SD of the logit propensity. Covariate balance (SMD) before/after.
-     Naive vs matched ATT on post-launch daytime orders.
+Run: python -m nightowl.halo
+Outputs: results/halo.json, reports/halo.md
 """
 from __future__ import annotations
 
@@ -40,7 +23,7 @@ B = 5000
 
 
 def smd(x: np.ndarray, t: np.ndarray) -> float:
-    """Standardised mean difference between t==1 and t==0."""
+    """Standardised mean difference between t == 1 and t == 0."""
     a, b = x[t == 1], x[t == 0]
     s = math.sqrt((a.var(ddof=1) + b.var(ddof=1)) / 2)
     return float((a.mean() - b.mean()) / s) if s > 0 else 0.0
@@ -56,9 +39,7 @@ def main() -> None:
     delivered = oc[oc["status"] == "DELIVERED"]
     day = delivered[~delivered["is_night"]]
 
-    # ======================================================================
-    # A. EXPERIMENTAL DiD
-    # ======================================================================
+    # A. Experimental DiD
     users = exp.merge(cust[["customer_id", "city", "signup_date"]], on="customer_id", how="left")
     users["is_treat"] = (users["experiment_group"] == "free_delivery").astype(int)
     users["tenure_months"] = (pd.Timestamp("2026-09-28") - pd.to_datetime(users["signup_date"])).dt.days / 30.44
@@ -78,7 +59,7 @@ def main() -> None:
         m.columns = ["customer_id", "is_treat", f"{name}_orders", f"{name}_gmv"]
         return m
 
-    # 4 cells per user: pre/post x day orders & GMV
+    # Pre/post x day orders and GMV per user
     d = users[["customer_id", "is_treat", "city", "signup_date", "tenure_months"]].copy()
     d = d.merge(cell(pre_d, "pre_day").drop(columns="is_treat"), on="customer_id", how="left")
     d = d.merge(cell(post_d, "post_day").drop(columns="is_treat"), on="customer_id", how="left")
@@ -121,7 +102,7 @@ def main() -> None:
     did_any = did("any_day", "Any daytime order in period (0/1)")
     did_all = did("y_all", "All orders per user (day + night)")
 
-    # order-level daytime AOV pre vs post by arm (to check day-part mix shift)
+    # Check for a day-part mix shift via daytime AOV
     da = day.copy()
     da["is_treat"] = da["customer_id"].map(users.set_index("customer_id")["is_treat"])
     da = da[da["is_treat"].notna()]
@@ -132,7 +113,7 @@ def main() -> None:
             aov_rows.append({"group": label, "period": plabel, "orders": int(len(s)), "aov": float(s["gmv"].mean())})
     aov_tbl = pd.DataFrame(aov_rows)
 
-    # 10,000-resample bootstrap of DiD on day orders and GMV (user-level resample within arm)
+    # Bootstrap the DiD on daytime orders
     rng = np.random.default_rng(SEED)
     t_pre = d.loc[d["is_treat"] == 1, "pre_day_orders"].to_numpy(float)
     t_post = d.loc[d["is_treat"] == 1, "post_day_orders"].to_numpy(float)
@@ -145,8 +126,7 @@ def main() -> None:
         boot[i] = ((t_post[ti].mean() - t_pre[ti].mean()) - (c_post[ci_].mean() - c_pre[ci_].mean()))
     boot_ci = [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
 
-    # "habit" check: do treatment users who placed night orders also order more by day? (descriptive, not causal)
-    # GMV robustness checks: the headline GMV DiD is sensitive to the top tail
+    # GMV DiD is tail-sensitive: winsorise, log1p, and drop top-100 users
     t_g = d.loc[d["is_treat"] == 1, "post_day_gmv"].to_numpy(float)
     c_g = d.loc[d["is_treat"] == 0, "post_day_gmv"].to_numpy(float)
     tp_g = d.loc[d["is_treat"] == 1, "pre_day_gmv"].to_numpy(float)
@@ -161,7 +141,6 @@ def main() -> None:
         "log1p_did": float(np.log1p(t_g).mean() - np.log1p(tp_g).mean()
                            - (np.log1p(c_g).mean() - np.log1p(cp_g).mean())),
     }
-    # drop the 100 highest post-launch daytime-GMV users
     top100 = d.nlargest(100, "post_day_gmv").index
     dt = d[d["is_treat"] == 1].drop(index=top100, errors="ignore")
     dc = d[d["is_treat"] == 0].drop(index=top100, errors="ignore")
@@ -183,9 +162,7 @@ def main() -> None:
                                        "control": float(d.loc[d["is_treat"] == 0, "post_night_orders"].mean())},
     }
 
-    # ======================================================================
-    # B. OBSERVATIONAL PSM: night adopters vs non-adopters (pre-launch active)
-    # ======================================================================
+    # B. Observational PSM: night adopters vs non-adopters (pre-launch active)
     pre_launch = delivered[~delivered["is_since_launch"]]
     pre_u = pre_launch.groupby("customer_id").agg(
         pre_orders=("order_id", "count"), pre_gmv=("gmv", "sum"),
@@ -213,11 +190,11 @@ def main() -> None:
     lr.fit(Xs, y)
     ps["logit"] = lr.decision_function(Xs)
     ps["pscore"] = lr.predict_proba(Xs)[:, 1]
-    # out-of-fold-ish sanity: AUC
+    # AUC sanity check
     from sklearn.metrics import roc_auc_score
     auc = float(roc_auc_score(y, ps["pscore"]))
 
-    # 1:1 nearest-neighbour matching without replacement, caliper 0.2 * SD(logit)
+    # 1:1 nearest-neighbour matching without replacement, caliper = 0.2 SD(logit)
     logit_sd = float(ps["logit"].std())
     caliper = 0.2 * logit_sd
     treat_idx = ps.index[ps["adopter"] == 1].to_numpy()
@@ -225,7 +202,7 @@ def main() -> None:
     ctrl_pool.columns = ["orig_idx", "cidx", "logit_c"]
     ctrl_logits = ctrl_pool["logit_c"].to_numpy()
     ctrl_used = np.zeros(len(ctrl_pool), dtype=bool)
-    # greedy in order of descending propensity (stable, deterministic) — match each treated to nearest unused control
+    # Greedy matching: highest propensity first, nearest unused control within caliper
     t_sorted = ps.loc[treat_idx].sort_values("logit", ascending=False)
     pairs = []
     for i, row in t_sorted.iterrows():
@@ -245,14 +222,6 @@ def main() -> None:
     post_night = delivered[delivered["is_since_launch"] & delivered["is_night"]].groupby("customer_id").agg(
         post_night_orders=("order_id", "count"), post_night_gmv=("gmv", "sum"))
 
-    def add_outcomes(frame: pd.DataFrame, idcol: str, tag: str) -> pd.DataFrame:
-        f = frame.copy()
-        for src, col in ((post_day, "post_day"), (post_night, "post_night")):
-            m = src.reindex(f[idcol])
-            f[f"{tag}_{col}_orders"] = m["count" if "count" in m else f"{col}_orders"].fillna(0.0).to_numpy() if f"{col}_orders" in m else np.nan
-        return f
-
-    # simpler explicit outcome join
     def outcomes(ids: pd.Series, tag: str) -> pd.DataFrame:
         f = pd.DataFrame({"customer_id": ids.to_numpy()})
         for pre in ("post_day", "post_night"):
@@ -263,12 +232,11 @@ def main() -> None:
     mt = outcomes(matched_t["t_id"], "matched_treat")
     mc = outcomes(matched_t["c_id"], "matched_control")
 
-    # naive comparison (all adopters vs all non-adopters among pre-launch active customers)
     naive_t = ps[ps["adopter"] == 1].merge(post_day, left_on="customer_id", right_index=True, how="left").fillna(0.0)
     naive_c = ps[ps["adopter"] == 0].merge(post_day, left_on="customer_id", right_index=True, how="left").fillna(0.0)
     naive_att = float(naive_t["post_day_orders"].mean() - naive_c["post_day_orders"].mean())
 
-    # balance: SMD before and after matching
+    # SMD before and after matching
     ps_after = ps.set_index("customer_id").loc[list(matched_t["t_id"]) + list(matched_t["c_id"])].copy()
     ps_after["matched"] = [1] * len(matched_t) + [0] * len(matched_t)
     balance = []
@@ -282,7 +250,7 @@ def main() -> None:
             "mean_treat_after": float(ps_after.loc[ps_after["matched"] == 1, c].mean()),
             "mean_control_after": float(ps_after.loc[ps_after["matched"] == 0, c].mean()),
         })
-    # city balance after
+    # City balance after matching
     for c in city_d.columns:
         ps_after[c] = ps_after[c].astype(float)
         balance.append({"covariate": c.replace("city_", "city="),
@@ -338,9 +306,6 @@ def main() -> None:
     }
     (RESULTS / "halo.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
 
-    # ======================================================================
-    # Markdown
-    # ======================================================================
     def fnum(v, nd=4):
         return f"{v:,.{nd}f}"
 
@@ -408,7 +373,6 @@ def main() -> None:
            "Practical lesson: never read a night-user vs non-user comparison as a halo.", ""]
     (REPORTS / "halo.md").write_text("\n".join(md), encoding="utf-8")
 
-    # console
     print("=== A. EXPERIMENTAL DiD (n=42,000; pre weeks 1-8 vs post weeks 9-16) ===")
     for r in (did_day_orders, did_day_gmv, did_any, did_all):
         c = r["cells"]
