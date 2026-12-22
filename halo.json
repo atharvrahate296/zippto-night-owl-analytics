@@ -1,0 +1,283 @@
+{
+  "did_robustness": {
+    "winsorised_q99_did_gmv_inr": 31.290958984757253,
+    "log1p_did": -0.05437176666938992,
+    "drop_top100_users_did_gmv_inr": 33.184698529087655
+  },
+  "did": {
+    "day_orders": {
+      "label": "Daytime orders per user (04:00-23:59)",
+      "outcome": "y_day",
+      "cells": {
+        "treat_pre": 3.40757417764717,
+        "control_pre": 3.4141230504257964,
+        "treat_post": 3.4539292823964356,
+        "control_post": 3.421299397186872
+      },
+      "treat_coef": -0.006548872778625625,
+      "post_coef": 0.007176346761018863,
+      "did_coef": 0.039178757988190635,
+      "did_se_cluster": 0.02554906451086321,
+      "did_p": 0.1251597649163029,
+      "did_ci95": [
+        -0.010896488291791705,
+        0.08925400426817298
+      ],
+      "naive_post_diff": 0.03262988520956345,
+      "naive_pp_relative": 0.9537278507807013,
+      "did_pp_relative": 1.1451426326618757,
+      "n_obs": 84000,
+      "n_clusters": 42000
+    },
+    "day_gmv": {
+      "label": "Daytime GMV per user (INR)",
+      "outcome": "y_gmv",
+      "cells": {
+        "treat_pre": 1961.779444971087,
+        "control_pre": 1972.910631996938,
+        "treat_post": 1991.3396985496256,
+        "control_post": 1963.944417759066
+      },
+      "treat_coef": -11.131187025851068,
+      "post_coef": -8.966214237903817,
+      "did_coef": 38.52646781640987,
+      "did_se_cluster": 16.343371888502062,
+      "did_p": 0.01840764869898753,
+      "did_ci95": [
+        6.494047529001456,
+        70.55888810381828
+      ],
+      "naive_post_diff": 27.395280790559582,
+      "naive_pp_relative": 1.3949112074067056,
+      "did_pp_relative": 1.9616882976947998,
+      "n_obs": 84000,
+      "n_clusters": 42000
+    },
+    "any_day_order": {
+      "label": "Any daytime order in period (0/1)",
+      "outcome": "any_day",
+      "cells": {
+        "treat_pre": 0.8681865579675798,
+        "control_pre": 0.8576691225720027,
+        "treat_post": 0.8657218693715044,
+        "control_post": 0.8653238924504832
+      },
+      "treat_coef": 0.010517435395578196,
+      "post_coef": 0.007654769878468531,
+      "did_coef": -0.010119458474556512,
+      "did_se_cluster": 0.004013088435015136,
+      "did_p": 0.011681794116907507,
+      "did_ci95": [
+        -0.017984967273960387,
+        -0.002253949675152637
+      ],
+      "naive_post_diff": 0.0003979769210211703,
+      "naive_pp_relative": 0.04599167138378118,
+      "did_pp_relative": -1.1694417041807939,
+      "n_obs": 84000,
+      "n_clusters": 42000
+    },
+    "all_orders": {
+      "label": "All orders per user (day + night)",
+      "outcome": "y_all",
+      "cells": {
+        "treat_pre": 3.40757417764717,
+        "control_pre": 3.4141230504257964,
+        "treat_post": 4.200635131292065,
+        "control_post": 4.071428571428571
+      },
+      "treat_coef": -0.006548872778626016,
+      "post_coef": 0.6573055210027652,
+      "did_coef": 0.13575543264212253,
+      "did_se_cluster": 0.029565201790972485,
+      "did_p": 4.3958622171666505e-06,
+      "did_ci95": [
+        0.07780870193615735,
+        0.1937021633480877
+      ],
+      "naive_post_diff": 0.12920655986349416,
+      "naive_pp_relative": 3.173494452787576,
+      "did_pp_relative": 3.33434395963108,
+      "n_obs": 84000,
+      "n_clusters": 42000
+    },
+    "day_orders_bootstrap_ci95": [
+      -0.01134283591064864,
+      0.08674391766119097
+    ],
+    "day_aov_table": [
+      {
+        "group": "free_delivery",
+        "period": "pre",
+        "orders": 71893,
+        "aov": 575.7114424213763
+      },
+      {
+        "group": "free_delivery",
+        "period": "post",
+        "orders": 72871,
+        "aov": 576.5432745536633
+      },
+      {
+        "group": "control",
+        "period": "pre",
+        "orders": 71362,
+        "aov": 577.8674648972843
+      },
+      {
+        "group": "control",
+        "period": "post",
+        "orders": 71512,
+        "aov": 574.0346546034232
+      }
+    ]
+  },
+  "experiment_means": {
+    "pre_day_orders": {
+      "treat": 3.40757417764717,
+      "control": 3.4141230504257964
+    },
+    "post_day_orders": {
+      "treat": 3.4539292823964356,
+      "control": 3.421299397186872
+    },
+    "pre_day_gmv": {
+      "treat": 1961.7794449710875,
+      "control": 1972.910631996938
+    },
+    "post_day_gmv": {
+      "treat": 1991.3396985496256,
+      "control": 1963.944417759066
+    },
+    "post_night_orders_per_user": {
+      "treat": 0.74670584889563,
+      "control": 0.6501291742416994
+    }
+  },
+  "psm": {
+    "population": "customers with >=1 delivered order in weeks 1-8 (pre-launch active)",
+    "n_population": 36244,
+    "n_adopters": 7775,
+    "n_non_adopters": 28469,
+    "propensity_model": "logistic regression on pre_orders, pre_gmv, pre_aov, pre_active_weeks, pre_recent_orders, tenure_months, city dummies",
+    "auc": 0.5105070546074881,
+    "caliper_logit": 0.0073635747998866095,
+    "att": {
+      "n_pairs": 7773,
+      "n_treat_unmatched": 2,
+      "treated_mean_post_day_orders": 3.781422874051203,
+      "control_mean_post_day_orders": 3.779493117200566,
+      "att_post_day_orders": 0.0019297568506368198,
+      "att_se": 0.04867773382964635,
+      "att_ci95": [
+        -0.09275697928727647,
+        0.09918950212273253
+      ],
+      "paired_t": 0.03964352279401991,
+      "p": 0.9683783467696232,
+      "att_post_day_gmv": 0.3563398945066173,
+      "att_post_day_gmv_ci95": [
+        -56.75512977614821,
+        56.11727708092108
+      ],
+      "naive_all_adopters_post_day_orders_mean": 3.7808360128617364,
+      "naive_all_nonadopters_post_day_orders_mean": 3.7832027819733747,
+      "naive_diff_post_day_orders": -0.002366769111638245,
+      "selection_bias_ratio": -1.2264597536509385,
+      "matched_treat_post_night_orders": 3.2636047857969896,
+      "matched_control_post_night_orders": 0.0
+    },
+    "balance": [
+      {
+        "covariate": "pre_orders",
+        "smd_before": 0.01364148431851965,
+        "smd_after": 0.008240502854215133,
+        "mean_treat_before": 3.9839228295819935,
+        "mean_control_before": 3.943939021391689,
+        "mean_treat_after": 3.9846905956516148,
+        "mean_control_after": 3.9605043097903
+      },
+      {
+        "covariate": "pre_gmv",
+        "smd_before": 0.012062906382477702,
+        "smd_after": 0.005694464215662361,
+        "mean_treat_before": 2296.5910623794216,
+        "mean_control_before": 2275.1556166356386,
+        "mean_treat_after": 2296.5354547793645,
+        "mean_control_after": 2286.4528341695614
+      },
+      {
+        "covariate": "pre_aov",
+        "smd_before": 0.008312810489512637,
+        "smd_after": -0.015248185210094611,
+        "mean_treat_before": 578.2465237331669,
+        "mean_control_before": 576.7397689207193,
+        "mean_treat_after": 577.7487845137491,
+        "mean_control_after": 580.5193652838785
+      },
+      {
+        "covariate": "pre_active_weeks",
+        "smd_before": 0.015420254160486927,
+        "smd_after": 0.01290123580876448,
+        "mean_treat_before": 2.989710610932476,
+        "mean_control_before": 2.963960799466086,
+        "mean_treat_after": 2.990222565290107,
+        "mean_control_after": 2.9686092885629742
+      },
+      {
+        "covariate": "pre_recent_orders",
+        "smd_before": 0.01315730606939641,
+        "smd_after": 0.008343666844307861,
+        "mean_treat_before": 1.9939549839228297,
+        "mean_control_before": 1.9704942217850996,
+        "mean_treat_after": 1.9943393799047986,
+        "mean_control_after": 1.9794159269265406
+      },
+      {
+        "covariate": "tenure_months",
+        "smd_before": 0.01907655143091963,
+        "smd_after": 0.00766327573794025,
+        "mean_treat_before": 8.438718727685266,
+        "mean_control_before": 8.36651794844834,
+        "mean_treat_after": 8.438096392495806,
+        "mean_control_after": 8.409086644307521
+      },
+      {
+        "covariate": "city=Gurugram",
+        "smd_before": -0.014720756674063347,
+        "smd_after": 0.0016941702395808585,
+        "mean_treat_before": 0.17491961414790996,
+        "mean_control_before": 0.1805472619340335,
+        "mean_treat_after": 0.174964621124405,
+        "mean_control_after": 0.1743213688408594
+      },
+      {
+        "covariate": "city=Hyderabad",
+        "smd_before": -0.012270887766292902,
+        "smd_after": 0.005780426773505012,
+        "mean_treat_before": 0.17414790996784565,
+        "mean_control_before": 0.1788260915381643,
+        "mean_treat_after": 0.17419271838415026,
+        "mean_control_after": 0.1720056606200952
+      },
+      {
+        "covariate": "city=Mumbai",
+        "smd_before": 0.00960306921601266,
+        "smd_after": -0.007807704859921342,
+        "mean_treat_before": 0.3053376205787781,
+        "mean_control_before": 0.30092381186553796,
+        "mean_treat_after": 0.30541618422745404,
+        "mean_control_after": 0.3090183970153094
+      }
+    ]
+  },
+  "verdict": {
+    "did_day_orders_pp": 1.1451426326618757,
+    "did_day_orders_p": 0.1251597649163029,
+    "did_day_gmv_pp": 1.9616882976947998,
+    "did_day_gmv_p": 0.01840764869898753,
+    "psm_att_orders": 0.0019297568506368198,
+    "psm_att_p": 0.9683783467696232,
+    "naive_att_orders": -0.002366769111638245
+  }
+}

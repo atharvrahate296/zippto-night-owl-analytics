@@ -1,0 +1,1053 @@
+{
+  "spec": {
+    "start": "2026-09-28",
+    "history_days": 56,
+    "history_end": "2026-11-22",
+    "forecast_start": "2026-11-23",
+    "horizon_days": 28,
+    "origins": [
+      28,
+      35,
+      42,
+      49
+    ],
+    "n_series": 5,
+    "series": [
+      "Bengaluru",
+      "Gurugram",
+      "Hyderabad",
+      "Mumbai",
+      "Total"
+    ]
+  },
+  "benchmark_4wk": [
+    {
+      "series": "Bengaluru",
+      "model": "HoltWinters",
+      "n": 66,
+      "MAE": 12.7227,
+      "RMSE": 15.4033,
+      "WAPE_pct": 7.3619,
+      "sMAPE_pct": 7.536,
+      "bias": 7.4037
+    },
+    {
+      "series": "Bengaluru",
+      "model": "LightGBM",
+      "n": 66,
+      "MAE": 10.6362,
+      "RMSE": 14.7439,
+      "WAPE_pct": 6.1545,
+      "sMAPE_pct": 6.2481,
+      "bias": -5.3856
+    },
+    {
+      "series": "Bengaluru",
+      "model": "MA14",
+      "n": 66,
+      "MAE": 10.7219,
+      "RMSE": 14.4744,
+      "WAPE_pct": 6.2041,
+      "sMAPE_pct": 6.2949,
+      "bias": -4.1223
+    },
+    {
+      "series": "Bengaluru",
+      "model": "Ridge",
+      "n": 66,
+      "MAE": 10.0805,
+      "RMSE": 13.9461,
+      "WAPE_pct": 5.833,
+      "sMAPE_pct": 5.9319,
+      "bias": -5.9182
+    },
+    {
+      "series": "Bengaluru",
+      "model": "SeasonalNaive",
+      "n": 66,
+      "MAE": 13.4848,
+      "RMSE": 16.4602,
+      "WAPE_pct": 7.8029,
+      "sMAPE_pct": 7.8817,
+      "bias": -1.4545
+    },
+    {
+      "series": "Gurugram",
+      "model": "HoltWinters",
+      "n": 66,
+      "MAE": 7.8203,
+      "RMSE": 9.8815,
+      "WAPE_pct": 8.5609,
+      "sMAPE_pct": 8.5037,
+      "bias": -4.7724
+    },
+    {
+      "series": "Gurugram",
+      "model": "LightGBM",
+      "n": 66,
+      "MAE": 5.8836,
+      "RMSE": 7.3039,
+      "WAPE_pct": 6.4408,
+      "sMAPE_pct": 6.4738,
+      "bias": -2.3567
+    },
+    {
+      "series": "Gurugram",
+      "model": "MA14",
+      "n": 66,
+      "MAE": 6.04,
+      "RMSE": 7.5347,
+      "WAPE_pct": 6.6121,
+      "sMAPE_pct": 6.6397,
+      "bias": -2.8799
+    },
+    {
+      "series": "Gurugram",
+      "model": "Ridge",
+      "n": 66,
+      "MAE": 6.5683,
+      "RMSE": 8.2857,
+      "WAPE_pct": 7.1904,
+      "sMAPE_pct": 7.1991,
+      "bias": -3.4082
+    },
+    {
+      "series": "Gurugram",
+      "model": "SeasonalNaive",
+      "n": 66,
+      "MAE": 8.6212,
+      "RMSE": 10.7513,
+      "WAPE_pct": 9.4377,
+      "sMAPE_pct": 9.457,
+      "bias": -2.3788
+    },
+    {
+      "series": "Hyderabad",
+      "model": "HoltWinters",
+      "n": 66,
+      "MAE": 8.437,
+      "RMSE": 10.2557,
+      "WAPE_pct": 9.7332,
+      "sMAPE_pct": 9.8991,
+      "bias": 3.0724
+    },
+    {
+      "series": "Hyderabad",
+      "model": "LightGBM",
+      "n": 66,
+      "MAE": 7.1695,
+      "RMSE": 8.7782,
+      "WAPE_pct": 8.271,
+      "sMAPE_pct": 8.2776,
+      "bias": -2.001
+    },
+    {
+      "series": "Hyderabad",
+      "model": "MA14",
+      "n": 66,
+      "MAE": 7.1136,
+      "RMSE": 8.8145,
+      "WAPE_pct": 8.2066,
+      "sMAPE_pct": 8.2152,
+      "bias": -2.1894
+    },
+    {
+      "series": "Hyderabad",
+      "model": "Ridge",
+      "n": 66,
+      "MAE": 7.7367,
+      "RMSE": 9.324,
+      "WAPE_pct": 8.9254,
+      "sMAPE_pct": 8.9651,
+      "bias": 0.7089
+    },
+    {
+      "series": "Hyderabad",
+      "model": "SeasonalNaive",
+      "n": 66,
+      "MAE": 9.5758,
+      "RMSE": 11.7924,
+      "WAPE_pct": 11.047,
+      "sMAPE_pct": 10.9416,
+      "bias": -0.9394
+    },
+    {
+      "series": "Mumbai",
+      "model": "HoltWinters",
+      "n": 66,
+      "MAE": 14.9989,
+      "RMSE": 18.2435,
+      "WAPE_pct": 9.4279,
+      "sMAPE_pct": 9.5498,
+      "bias": 2.6578
+    },
+    {
+      "series": "Mumbai",
+      "model": "LightGBM",
+      "n": 66,
+      "MAE": 13.5067,
+      "RMSE": 16.8032,
+      "WAPE_pct": 8.4899,
+      "sMAPE_pct": 8.6078,
+      "bias": 3.7699
+    },
+    {
+      "series": "Mumbai",
+      "model": "MA14",
+      "n": 66,
+      "MAE": 13.7489,
+      "RMSE": 16.7089,
+      "WAPE_pct": 8.6422,
+      "sMAPE_pct": 8.7523,
+      "bias": 3.1407
+    },
+    {
+      "series": "Mumbai",
+      "model": "Ridge",
+      "n": 66,
+      "MAE": 14.2903,
+      "RMSE": 17.4014,
+      "WAPE_pct": 8.9824,
+      "sMAPE_pct": 9.0998,
+      "bias": 3.9401
+    },
+    {
+      "series": "Mumbai",
+      "model": "SeasonalNaive",
+      "n": 66,
+      "MAE": 16.1515,
+      "RMSE": 19.9773,
+      "WAPE_pct": 10.1524,
+      "sMAPE_pct": 10.3122,
+      "bias": 3.5758
+    },
+    {
+      "series": "Total",
+      "model": "HoltWinters",
+      "n": 66,
+      "MAE": 26.4253,
+      "RMSE": 33.0145,
+      "WAPE_pct": 5.182,
+      "sMAPE_pct": 5.3158,
+      "bias": 17.4437
+    },
+    {
+      "series": "Total",
+      "model": "LightGBM",
+      "n": 66,
+      "MAE": 15.7718,
+      "RMSE": 23.2119,
+      "WAPE_pct": 3.0929,
+      "sMAPE_pct": 3.1171,
+      "bias": -6.196
+    },
+    {
+      "series": "Total",
+      "model": "MA14",
+      "n": 66,
+      "MAE": 15.5552,
+      "RMSE": 23.038,
+      "WAPE_pct": 3.0504,
+      "sMAPE_pct": 3.0751,
+      "bias": -6.0509
+    },
+    {
+      "series": "Total",
+      "model": "Ridge",
+      "n": 66,
+      "MAE": 15.5609,
+      "RMSE": 22.0665,
+      "WAPE_pct": 3.0515,
+      "sMAPE_pct": 3.0797,
+      "bias": -1.4135
+    },
+    {
+      "series": "Total",
+      "model": "SeasonalNaive",
+      "n": 66,
+      "MAE": 20.8636,
+      "RMSE": 27.0463,
+      "WAPE_pct": 4.0914,
+      "sMAPE_pct": 4.1375,
+      "bias": -1.197
+    }
+  ],
+  "benchmark_2wk": [
+    {
+      "series": "Bengaluru",
+      "model": "HoltWinters",
+      "n": 47,
+      "MAE": 11.2486,
+      "RMSE": 13.7528,
+      "WAPE_pct": 6.5165,
+      "sMAPE_pct": 6.632,
+      "bias": 4.7711
+    },
+    {
+      "series": "Bengaluru",
+      "model": "LightGBM",
+      "n": 47,
+      "MAE": 11.0629,
+      "RMSE": 14.9549,
+      "WAPE_pct": 6.4089,
+      "sMAPE_pct": 6.4993,
+      "bias": -4.7124
+    },
+    {
+      "series": "Bengaluru",
+      "model": "MA14",
+      "n": 47,
+      "MAE": 10.9985,
+      "RMSE": 14.5752,
+      "WAPE_pct": 6.3716,
+      "sMAPE_pct": 6.4611,
+      "bias": -3.2386
+    },
+    {
+      "series": "Bengaluru",
+      "model": "Ridge",
+      "n": 47,
+      "MAE": 10.3592,
+      "RMSE": 13.9846,
+      "WAPE_pct": 6.0013,
+      "sMAPE_pct": 6.0979,
+      "bias": -5.3433
+    },
+    {
+      "series": "Bengaluru",
+      "model": "SeasonalNaive",
+      "n": 47,
+      "MAE": 13.9362,
+      "RMSE": 17.0911,
+      "WAPE_pct": 8.0735,
+      "sMAPE_pct": 8.1519,
+      "bias": -1.2128
+    },
+    {
+      "series": "Gurugram",
+      "model": "HoltWinters",
+      "n": 47,
+      "MAE": 7.5462,
+      "RMSE": 9.5867,
+      "WAPE_pct": 8.2005,
+      "sMAPE_pct": 8.1786,
+      "bias": -3.7697
+    },
+    {
+      "series": "Gurugram",
+      "model": "LightGBM",
+      "n": 47,
+      "MAE": 5.6537,
+      "RMSE": 7.1284,
+      "WAPE_pct": 6.1439,
+      "sMAPE_pct": 6.1845,
+      "bias": -1.5881
+    },
+    {
+      "series": "Gurugram",
+      "model": "MA14",
+      "n": 47,
+      "MAE": 5.7918,
+      "RMSE": 7.2911,
+      "WAPE_pct": 6.294,
+      "sMAPE_pct": 6.3316,
+      "bias": -2.0593
+    },
+    {
+      "series": "Gurugram",
+      "model": "Ridge",
+      "n": 47,
+      "MAE": 6.4229,
+      "RMSE": 8.1479,
+      "WAPE_pct": 6.9798,
+      "sMAPE_pct": 7.0017,
+      "bias": -2.5926
+    },
+    {
+      "series": "Gurugram",
+      "model": "SeasonalNaive",
+      "n": 47,
+      "MAE": 8.4894,
+      "RMSE": 10.7555,
+      "WAPE_pct": 9.2254,
+      "sMAPE_pct": 9.2693,
+      "bias": -1.4681
+    },
+    {
+      "series": "Hyderabad",
+      "model": "HoltWinters",
+      "n": 47,
+      "MAE": 8.2057,
+      "RMSE": 9.9525,
+      "WAPE_pct": 9.3814,
+      "sMAPE_pct": 9.4153,
+      "bias": 1.729
+    },
+    {
+      "series": "Hyderabad",
+      "model": "LightGBM",
+      "n": 47,
+      "MAE": 7.0337,
+      "RMSE": 8.7636,
+      "WAPE_pct": 8.0415,
+      "sMAPE_pct": 8.0388,
+      "bias": -1.2017
+    },
+    {
+      "series": "Hyderabad",
+      "model": "MA14",
+      "n": 47,
+      "MAE": 6.8207,
+      "RMSE": 8.7387,
+      "WAPE_pct": 7.7979,
+      "sMAPE_pct": 7.797,
+      "bias": -1.465
+    },
+    {
+      "series": "Hyderabad",
+      "model": "Ridge",
+      "n": 47,
+      "MAE": 7.7493,
+      "RMSE": 9.3419,
+      "WAPE_pct": 8.8596,
+      "sMAPE_pct": 8.8874,
+      "bias": 0.2492
+    },
+    {
+      "series": "Hyderabad",
+      "model": "SeasonalNaive",
+      "n": 47,
+      "MAE": 9.617,
+      "RMSE": 11.9805,
+      "WAPE_pct": 10.9949,
+      "sMAPE_pct": 10.9128,
+      "bias": -0.5957
+    },
+    {
+      "series": "Mumbai",
+      "model": "HoltWinters",
+      "n": 47,
+      "MAE": 13.6665,
+      "RMSE": 16.7577,
+      "WAPE_pct": 8.5965,
+      "sMAPE_pct": 8.71,
+      "bias": 2.3322
+    },
+    {
+      "series": "Mumbai",
+      "model": "LightGBM",
+      "n": 47,
+      "MAE": 12.1784,
+      "RMSE": 15.6621,
+      "WAPE_pct": 7.6604,
+      "sMAPE_pct": 7.7657,
+      "bias": 3.5242
+    },
+    {
+      "series": "Mumbai",
+      "model": "MA14",
+      "n": 47,
+      "MAE": 12.5927,
+      "RMSE": 15.6574,
+      "WAPE_pct": 7.921,
+      "sMAPE_pct": 8.0173,
+      "bias": 2.7538
+    },
+    {
+      "series": "Mumbai",
+      "model": "Ridge",
+      "n": 47,
+      "MAE": 13.1467,
+      "RMSE": 16.2661,
+      "WAPE_pct": 8.2695,
+      "sMAPE_pct": 8.3779,
+      "bias": 3.4729
+    },
+    {
+      "series": "Mumbai",
+      "model": "SeasonalNaive",
+      "n": 47,
+      "MAE": 15.3617,
+      "RMSE": 19.0554,
+      "WAPE_pct": 9.6627,
+      "sMAPE_pct": 9.8548,
+      "bias": 2.5106
+    },
+    {
+      "series": "Total",
+      "model": "HoltWinters",
+      "n": 47,
+      "MAE": 21.3356,
+      "RMSE": 26.6152,
+      "WAPE_pct": 4.1746,
+      "sMAPE_pct": 4.2454,
+      "bias": 10.3802
+    },
+    {
+      "series": "Total",
+      "model": "LightGBM",
+      "n": 47,
+      "MAE": 14.071,
+      "RMSE": 20.8717,
+      "WAPE_pct": 2.7532,
+      "sMAPE_pct": 2.7754,
+      "bias": -4.2069
+    },
+    {
+      "series": "Total",
+      "model": "MA14",
+      "n": 47,
+      "MAE": 13.7112,
+      "RMSE": 20.5542,
+      "WAPE_pct": 2.6828,
+      "sMAPE_pct": 2.7058,
+      "bias": -4.0091
+    },
+    {
+      "series": "Total",
+      "model": "Ridge",
+      "n": 47,
+      "MAE": 15.1632,
+      "RMSE": 20.7964,
+      "WAPE_pct": 2.9669,
+      "sMAPE_pct": 2.9905,
+      "bias": -1.5784
+    },
+    {
+      "series": "Total",
+      "model": "SeasonalNaive",
+      "n": 47,
+      "MAE": 21.4894,
+      "RMSE": 27.9985,
+      "WAPE_pct": 4.2047,
+      "sMAPE_pct": 4.2482,
+      "bias": -0.766
+    }
+  ],
+  "overall_4wk": [
+    {
+      "model": "LightGBM",
+      "MAE": 10.5936,
+      "RMSE": 14.1682,
+      "WAPE_pct": 6.4898,
+      "sMAPE_pct": 6.5449,
+      "bias": -2.4339
+    },
+    {
+      "model": "MA14",
+      "MAE": 10.6359,
+      "RMSE": 14.1141,
+      "WAPE_pct": 6.5431,
+      "sMAPE_pct": 6.5954,
+      "bias": -2.4203
+    },
+    {
+      "model": "Ridge",
+      "MAE": 10.8474,
+      "RMSE": 14.2047,
+      "WAPE_pct": 6.7966,
+      "sMAPE_pct": 6.8551,
+      "bias": -1.2182
+    },
+    {
+      "model": "HoltWinters",
+      "MAE": 14.0808,
+      "RMSE": 17.3597,
+      "WAPE_pct": 8.0532,
+      "sMAPE_pct": 8.1609,
+      "bias": 5.161
+    },
+    {
+      "model": "SeasonalNaive",
+      "MAE": 13.7394,
+      "RMSE": 17.2055,
+      "WAPE_pct": 8.5063,
+      "sMAPE_pct": 8.546,
+      "bias": -0.4788
+    }
+  ],
+  "overall_2wk": [
+    {
+      "model": "LightGBM",
+      "MAE": 9.9999,
+      "RMSE": 13.4761,
+      "WAPE_pct": 6.2016,
+      "sMAPE_pct": 6.2527,
+      "bias": -1.637
+    },
+    {
+      "model": "MA14",
+      "MAE": 9.983,
+      "RMSE": 13.3633,
+      "WAPE_pct": 6.2134,
+      "sMAPE_pct": 6.2626,
+      "bias": -1.6036
+    },
+    {
+      "model": "Ridge",
+      "MAE": 10.5683,
+      "RMSE": 13.7074,
+      "WAPE_pct": 6.6154,
+      "sMAPE_pct": 6.6711,
+      "bias": -1.1584
+    },
+    {
+      "model": "HoltWinters",
+      "MAE": 12.4005,
+      "RMSE": 15.333,
+      "WAPE_pct": 7.3739,
+      "sMAPE_pct": 7.4363,
+      "bias": 3.0885
+    },
+    {
+      "model": "SeasonalNaive",
+      "MAE": 13.7787,
+      "RMSE": 17.3762,
+      "WAPE_pct": 8.4322,
+      "sMAPE_pct": 8.4874,
+      "bias": -0.3064
+    }
+  ],
+  "total_series_4wk": [
+    {
+      "series": "Total",
+      "model": "MA14",
+      "n": 66,
+      "MAE": 15.5552,
+      "RMSE": 23.038,
+      "WAPE_pct": 3.0504,
+      "sMAPE_pct": 3.0751,
+      "bias": -6.0509
+    },
+    {
+      "series": "Total",
+      "model": "Ridge",
+      "n": 66,
+      "MAE": 15.5609,
+      "RMSE": 22.0665,
+      "WAPE_pct": 3.0515,
+      "sMAPE_pct": 3.0797,
+      "bias": -1.4135
+    },
+    {
+      "series": "Total",
+      "model": "LightGBM",
+      "n": 66,
+      "MAE": 15.7718,
+      "RMSE": 23.2119,
+      "WAPE_pct": 3.0929,
+      "sMAPE_pct": 3.1171,
+      "bias": -6.196
+    },
+    {
+      "series": "Total",
+      "model": "SeasonalNaive",
+      "n": 66,
+      "MAE": 20.8636,
+      "RMSE": 27.0463,
+      "WAPE_pct": 4.0914,
+      "sMAPE_pct": 4.1375,
+      "bias": -1.197
+    },
+    {
+      "series": "Total",
+      "model": "HoltWinters",
+      "n": 66,
+      "MAE": 26.4253,
+      "RMSE": 33.0145,
+      "WAPE_pct": 5.182,
+      "sMAPE_pct": 5.3158,
+      "bias": 17.4437
+    }
+  ],
+  "selected_model_per_series": {
+    "Bengaluru": "Ridge",
+    "Gurugram": "LightGBM",
+    "Hyderabad": "MA14",
+    "Mumbai": "LightGBM",
+    "Total": "MA14"
+  },
+  "conformal": {
+    "q80_by_forecast_week": {
+      "1": 14.788571428571425,
+      "2": 14.014363588180005,
+      "3": 17.45021872426908,
+      "4": 17.557142857142892
+    },
+    "q95_by_forecast_week": {
+      "1": 30.547929739919727,
+      "2": 30.054308111709513,
+      "3": 33.51267526113675,
+      "4": 32.733503496767106
+    },
+    "backtest_coverage_80": 0.8,
+    "backtest_coverage_95": 0.9454545454545454,
+    "calibration_n": 330
+  },
+  "wape_by_horizon_week": [
+    {
+      "model": "HoltWinters",
+      "h_week": 1,
+      "WAPE_pct": 5.53
+    },
+    {
+      "model": "HoltWinters",
+      "h_week": 2,
+      "WAPE_pct": 6.8
+    },
+    {
+      "model": "HoltWinters",
+      "h_week": 3,
+      "WAPE_pct": 8.01
+    },
+    {
+      "model": "HoltWinters",
+      "h_week": 4,
+      "WAPE_pct": 11.13
+    },
+    {
+      "model": "LightGBM",
+      "h_week": 1,
+      "WAPE_pct": 4.95
+    },
+    {
+      "model": "LightGBM",
+      "h_week": 2,
+      "WAPE_pct": 4.81
+    },
+    {
+      "model": "LightGBM",
+      "h_week": 3,
+      "WAPE_pct": 5.55
+    },
+    {
+      "model": "LightGBM",
+      "h_week": 4,
+      "WAPE_pct": 6.8
+    },
+    {
+      "model": "MA14",
+      "h_week": 1,
+      "WAPE_pct": 4.92
+    },
+    {
+      "model": "MA14",
+      "h_week": 2,
+      "WAPE_pct": 4.83
+    },
+    {
+      "model": "MA14",
+      "h_week": 3,
+      "WAPE_pct": 5.66
+    },
+    {
+      "model": "MA14",
+      "h_week": 4,
+      "WAPE_pct": 6.86
+    },
+    {
+      "model": "Ridge",
+      "h_week": 1,
+      "WAPE_pct": 4.95
+    },
+    {
+      "model": "Ridge",
+      "h_week": 2,
+      "WAPE_pct": 5.47
+    },
+    {
+      "model": "Ridge",
+      "h_week": 3,
+      "WAPE_pct": 5.37
+    },
+    {
+      "model": "Ridge",
+      "h_week": 4,
+      "WAPE_pct": 6.38
+    },
+    {
+      "model": "SeasonalNaive",
+      "h_week": 1,
+      "WAPE_pct": 6.41
+    },
+    {
+      "model": "SeasonalNaive",
+      "h_week": 2,
+      "WAPE_pct": 7.19
+    },
+    {
+      "model": "SeasonalNaive",
+      "h_week": 3,
+      "WAPE_pct": 6.22
+    },
+    {
+      "model": "SeasonalNaive",
+      "h_week": 4,
+      "WAPE_pct": 7.83
+    }
+  ],
+  "weekly_forecast": [
+    {
+      "series": "Bengaluru",
+      "week": 17,
+      "week_start": "2026-11-23",
+      "yhat_orders": 1222.8,
+      "lo80": 1119.2,
+      "hi80": 1326.3,
+      "lo95": 1008.9,
+      "hi95": 1436.6
+    },
+    {
+      "series": "Bengaluru",
+      "week": 18,
+      "week_start": "2026-11-30",
+      "yhat_orders": 1223.2,
+      "lo80": 1125.1,
+      "hi80": 1321.3,
+      "lo95": 1012.8,
+      "hi95": 1433.6
+    },
+    {
+      "series": "Bengaluru",
+      "week": 19,
+      "week_start": "2026-12-07",
+      "yhat_orders": 1224.2,
+      "lo80": 1102.1,
+      "hi80": 1346.4,
+      "lo95": 989.6,
+      "hi95": 1458.8
+    },
+    {
+      "series": "Bengaluru",
+      "week": 20,
+      "week_start": "2026-12-14",
+      "yhat_orders": 1224.3,
+      "lo80": 1101.4,
+      "hi80": 1347.2,
+      "lo95": 995.2,
+      "hi95": 1453.4
+    },
+    {
+      "series": "Gurugram",
+      "week": 17,
+      "week_start": "2026-11-23",
+      "yhat_orders": 647.6,
+      "lo80": 544.1,
+      "hi80": 751.1,
+      "lo95": 433.8,
+      "hi95": 861.5
+    },
+    {
+      "series": "Gurugram",
+      "week": 18,
+      "week_start": "2026-11-30",
+      "yhat_orders": 644.2,
+      "lo80": 546.1,
+      "hi80": 742.3,
+      "lo95": 433.8,
+      "hi95": 854.6
+    },
+    {
+      "series": "Gurugram",
+      "week": 19,
+      "week_start": "2026-12-07",
+      "yhat_orders": 646.0,
+      "lo80": 523.8,
+      "hi80": 768.1,
+      "lo95": 411.4,
+      "hi95": 880.5
+    },
+    {
+      "series": "Gurugram",
+      "week": 20,
+      "week_start": "2026-12-14",
+      "yhat_orders": 645.9,
+      "lo80": 523.0,
+      "hi80": 768.8,
+      "lo95": 416.8,
+      "hi95": 875.1
+    },
+    {
+      "series": "Hyderabad",
+      "week": 17,
+      "week_start": "2026-11-23",
+      "yhat_orders": 604.0,
+      "lo80": 500.5,
+      "hi80": 707.5,
+      "lo95": 390.2,
+      "hi95": 817.8
+    },
+    {
+      "series": "Hyderabad",
+      "week": 18,
+      "week_start": "2026-11-30",
+      "yhat_orders": 604.0,
+      "lo80": 505.9,
+      "hi80": 702.1,
+      "lo95": 393.6,
+      "hi95": 814.4
+    },
+    {
+      "series": "Hyderabad",
+      "week": 19,
+      "week_start": "2026-12-07",
+      "yhat_orders": 604.0,
+      "lo80": 481.9,
+      "hi80": 726.2,
+      "lo95": 369.4,
+      "hi95": 838.6
+    },
+    {
+      "series": "Hyderabad",
+      "week": 20,
+      "week_start": "2026-12-14",
+      "yhat_orders": 604.0,
+      "lo80": 481.1,
+      "hi80": 726.9,
+      "lo95": 374.9,
+      "hi95": 833.1
+    },
+    {
+      "series": "Mumbai",
+      "week": 17,
+      "week_start": "2026-11-23",
+      "yhat_orders": 1135.3,
+      "lo80": 1031.7,
+      "hi80": 1238.8,
+      "lo95": 921.4,
+      "hi95": 1349.1
+    },
+    {
+      "series": "Mumbai",
+      "week": 18,
+      "week_start": "2026-11-30",
+      "yhat_orders": 1113.2,
+      "lo80": 1015.1,
+      "hi80": 1211.3,
+      "lo95": 902.8,
+      "hi95": 1323.5
+    },
+    {
+      "series": "Mumbai",
+      "week": 19,
+      "week_start": "2026-12-07",
+      "yhat_orders": 1101.7,
+      "lo80": 979.5,
+      "hi80": 1223.8,
+      "lo95": 867.1,
+      "hi95": 1336.3
+    },
+    {
+      "series": "Mumbai",
+      "week": 20,
+      "week_start": "2026-12-14",
+      "yhat_orders": 1105.0,
+      "lo80": 982.2,
+      "hi80": 1227.9,
+      "lo95": 875.9,
+      "hi95": 1334.2
+    },
+    {
+      "series": "Total",
+      "week": 17,
+      "week_start": "2026-11-23",
+      "yhat_orders": 3552.5,
+      "lo80": 3449.0,
+      "hi80": 3656.0,
+      "lo95": 3338.6,
+      "hi95": 3766.4
+    },
+    {
+      "series": "Total",
+      "week": 18,
+      "week_start": "2026-11-30",
+      "yhat_orders": 3552.5,
+      "lo80": 3454.4,
+      "hi80": 3650.6,
+      "lo95": 3342.1,
+      "hi95": 3762.9
+    },
+    {
+      "series": "Total",
+      "week": 19,
+      "week_start": "2026-12-07",
+      "yhat_orders": 3552.5,
+      "lo80": 3430.4,
+      "hi80": 3674.6,
+      "lo95": 3317.9,
+      "hi95": 3787.1
+    },
+    {
+      "series": "Total",
+      "week": 20,
+      "week_start": "2026-12-14",
+      "yhat_orders": 3552.5,
+      "lo80": 3429.6,
+      "hi80": 3675.4,
+      "lo95": 3323.4,
+      "hi95": 3781.6
+    }
+  ],
+  "four_week_summary": [
+    {
+      "series": "Total",
+      "yhat_4wk": 14210.0,
+      "lo80_4wk": 13763.33,
+      "hi80_4wk": 14656.67,
+      "lo95_4wk": 13322.12,
+      "hi95_4wk": 15097.88,
+      "last_4wk_actual": 14280.0,
+      "prior_4wk_actual": 15063.0,
+      "last_week_actual": 3538.0,
+      "vs_last_4wk_pct": -0.49
+    },
+    {
+      "series": "Bengaluru",
+      "yhat_4wk": 4894.51,
+      "lo80_4wk": 4447.81,
+      "hi80_4wk": 5341.15,
+      "lo95_4wk": 4006.52,
+      "hi95_4wk": 5782.41,
+      "last_4wk_actual": 4844.0,
+      "prior_4wk_actual": 5226.0,
+      "last_week_actual": 1223.0,
+      "vs_last_4wk_pct": 1.04
+    },
+    {
+      "series": "Mumbai",
+      "yhat_4wk": 4455.12,
+      "lo80_4wk": 4008.48,
+      "hi80_4wk": 4901.82,
+      "lo95_4wk": 3567.19,
+      "hi95_4wk": 5343.11,
+      "last_4wk_actual": 4418.0,
+      "prior_4wk_actual": 4555.0,
+      "last_week_actual": 1111.0,
+      "vs_last_4wk_pct": 0.84
+    },
+    {
+      "series": "Gurugram",
+      "yhat_4wk": 2583.74,
+      "lo80_4wk": 2137.08,
+      "hi80_4wk": 3030.43,
+      "lo95_4wk": 1695.82,
+      "hi95_4wk": 3471.69,
+      "last_4wk_actual": 2567.0,
+      "prior_4wk_actual": 2672.0,
+      "last_week_actual": 619.0,
+      "vs_last_4wk_pct": 0.65
+    },
+    {
+      "series": "Hyderabad",
+      "yhat_4wk": 2416.12,
+      "lo80_4wk": 1969.38,
+      "hi80_4wk": 2862.65,
+      "lo95_4wk": 1528.03,
+      "hi95_4wk": 3303.93,
+      "last_4wk_actual": 2451.0,
+      "prior_4wk_actual": 2610.0,
+      "last_week_actual": 585.0,
+      "vs_last_4wk_pct": -1.42
+    }
+  ]
+}

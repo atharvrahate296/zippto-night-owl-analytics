@@ -1,0 +1,12 @@
+# Zippto Night Owl - analysis & modeling stack
+pandas>=2.2
+pyarrow>=17.0
+duckdb>=1.1
+scipy>=1.13
+statsmodels>=0.14
+scikit-learn>=1.5
+lightgbm>=4.5
+matplotlib>=3.9
+pytest>=8.2
+google-genai>=1.0
+streamlit>=1.39

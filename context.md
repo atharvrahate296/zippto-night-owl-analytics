@@ -1,0 +1,92 @@
+# Zippto Night Owl — Problem Context & Specifications
+
+## 1. Competition & Submission Context
+* **Event:** India AI Open · Round 2 (Data Analyst — Gen AI · Build).
+* **Timeline:** 21 Dec 2026, 12:00 AM IST – **27 Dec 2026, 11:59 PM IST** (solo, no teams).
+* **Evaluation Split:** **50% Project + 50% Live AI Walkthrough** (20-minute code & methodology defense).
+* **Walkthrough Focus Areas:**
+  * A specific data-cleaning decision and its impact.
+  * Exact contribution margin calculation methodology.
+  * Whether the experiment result could be wrong (threats to validity, novelty, Simpson's paradox, A/A balance).
+* **Required Public Deliverables (No Login Required):**
+  1. **Public GitHub Repo:** Created after 21 Dec, with commits across the 5 days; SQL/notebooks must match report numbers.
+  2. **Live Dashboard:** Power BI, Looker Studio, Metabase, Tableau Public, or Streamlit (working filters, opens in incognito).
+  3. **Public Report Doc:** Google Doc, Notion, or PDF in repo containing the **12-question answer table** (with queries) and **1-page CFO memo**.
+  4. **3-Line Summary (max 600 chars):** What it does, how it's built, what you'd do next.
+
+---
+
+## 2. Business Problem Statement
+* **Company:** Zippto, a 10-minute quick-commerce grocery app operating across **4 cities** (Bengaluru, Mumbai, Gurugram, Hyderabad).
+* **Initiative:** Launched **Night Owl** delivery (**00:00–04:00 IST**) 8 weeks ago (**28 September 2026, 00:00 IST**, Week 9 of the 16-week dataset).
+* **Experiment:** Randomly waived the delivery fee (`free_delivery` vs. `control`) for ~50% of users at launch.
+* **Core Conflict:**
+  * **CFO's hypothesis:** Late-night orders burn cash (₹58/order rider cost + ₹2,300/store/night fixed cost + waived delivery fees).
+  * **Growth's hypothesis:** Late-night delivery builds customer habit, repeat orders, and daytime halo.
+* **Goal:** Settle the debate rigorously with cleaned data, unit economics, causal experiment analysis, and predictive modeling.
+
+---
+
+## 3. Dataset Inventory & Verified Schema
+All files live in `dataset/`:
+
+| File | Rows | Key Columns & Verified Observations |
+| :--- | :--- | :--- |
+| `orders.csv` | 340,249 raw | `order_id, customer_id, store_id, rider_id, city, created_at, source_system, status, gmv, discount, delivery_fee, promo_code, promised_minutes, delivered_minutes, is_test`. Date range: `2026-08-03` to `2026-11-23` (16 weeks). |
+| `customers.csv` | 42,000 | `customer_id, city, signup_date` |
+| `experiment_assignment.csv` | 42,000 | `customer_id, experiment_group` (`free_delivery`: 21,098; `control`: 20,902), `assigned_at` (`2026-09-28`) |
+| `stores.csv` | 28 | `store_id, city, night_enabled` (7 stores/city; 4 `True`, 3 `False` → **16 night-enabled stores**) |
+| `riders.csv` | 240 | `rider_id, city` |
+| `cost_sheet.json` | 1 | `gross_margin_on_goods`: `0.22`, `packaging_cost_per_order`: `7.0`, `night_store_cost_per_store_per_night_inr`: `2300.0` |
+| `cost_rider_by_hour.csv` | 24 | `hour` (0–23 IST) → `rider_cost_per_order`: `₹58` (hrs 0–3), `₹42` (hrs 4–5, 22–23), `₹34` (hrs 6–21) |
+
+---
+
+## 4. Known Data Quality Issues (Verified in `orders.csv`)
+* **Mixed Timezones (`source_system`):**
+  * `legacy_pos`: **102,224 rows** — all stamped in **UTC** (ISO format ending in `Z`). Must add `+05:30` to convert to **IST** before windowing.
+  * `app`: **238,025 rows** — stamped in **IST**.
+* **Duplicate `order_id`s:** **3,702** `order_id`s appear twice (max occurrence = 2; `336,547` unique `order_id`s):
+  * `1,133` exact row duplicates.
+  * `2,569` cross-system / dirty duplicates (same `order_id`, differing in `source_system`/`created_at` UTC vs. IST and/or `city` spelling).
+* **City Spelling Variants (13 raw → 4 canonical):**
+  * `Bengaluru`: `Bengaluru`, `bengaluru `, `Bangalore`, `BLR`
+  * `Mumbai`: `Mumbai`, `mumbai`, `Bombay`
+  * `Gurugram`: `Gurugram`, `gurugram`, `Gurgaon`
+  * `Hyderabad`: `Hyderabad`, `hyderabad `, `Hyd`
+* **Order Statuses & Refunds:**
+  * `DELIVERED`: 321,328 raw rows | `REFUNDED`: 10,128 raw rows | `CANCELLED`: 8,793 raw rows.
+  * Refunds are **separate negative-GMV rows** with `order_id` formatted as `<original_order_id>-R`, `discount=0.0`, `delivery_fee=0.0`, and blank `delivered_minutes`.
+* **Test Orders:** `is_test == True` accounts for **917 raw rows** (must be excluded).
+
+---
+
+## 5. Core Definitions & Unit Economics Formulas
+* **Night Window:** `00:00:00` to `03:59:59` IST (hour `0, 1, 2, 3`). Everything else (`04:00`–`23:59` IST) is **Day**.
+* **Since Launch:** `created_at_ist >= '2026-09-28 00:00:00'` (Weeks 9–16, 56 nights).
+* **Cleaned Delivered Orders:** Non-test (`is_test = False`), deduplicated by `order_id`, `status = 'DELIVERED'`.
+* **Net GMV:** `SUM(DELIVERED.gmv) + SUM(linked REFUNDED.gmv)` (since `REFUNDED.gmv` is negative).
+* **Net Revenue (per `cost_sheet.json`):** `0.22 * (GMV - discount) + delivery_fee` (and adjusted for refunds where applicable).
+* **Contribution Margin:**
+  * `Net Revenue - rider_cost_per_order(hour_ist) - packaging_cost (₹7) - allocated_night_store_cost`
+  * **Night Store Cost Rule:** `₹2,300` per `night_enabled` store per night since launch (`16 stores × 56 nights × ₹2,300 = ₹2,060,800`), **including store-nights with 0 orders**.
+
+---
+
+## 6. Evaluation Rubric & The 12 Business Questions
+### Rubric (100 Core + 30 Bonus)
+* **M1 Data Quality (12)** | **M2 Unit Economics (18)** | **M3 12 Questions (20)** | **M4 Experiment Readout (20)** | **M5 Dashboard (12)** | **M6 CFO Memo (10)** | **M7 AI Judgment (8)** | **Bonus (+30):** Daytime halo analysis, 4-week night demand forecast, "Ask the Data" chat.
+
+### The 12 Business Questions (`questions.md`)
+1. Total cleaned **delivered orders** (all 16 weeks).
+2. **Net GMV** (GMV minus refunds) by city since launch, ranked.
+3. **Night order share (%)** since launch.
+4. **AOV (GMV)** of night vs. day orders since launch.
+5. **On-time %** (`delivered_minutes <= promised_minutes`) for night vs. day since launch.
+6. **Contribution margin per order** for night vs. day since launch (including zero-order store-nights).
+7. **City** with the most negative contribution margin per night order.
+8. **Night repeat rate** (% of night customers since launch with ≥2 night orders).
+9. **Refund rate** (`|refunded GMV| / GMV %`) for night vs. day since launch.
+10. **Duplicate order rows** removed.
+11. **Raw rows** with timestamps stamped in UTC.
+12. **Experiment:** night orders per assigned user (`free_delivery` vs. `control`) since launch, and **% lift**.

@@ -1,0 +1,567 @@
+{
+  "group_sizes": {
+    "free_delivery": 21098,
+    "control": 20902
+  },
+  "aa_balance": {
+    "tests": [
+      {
+        "covariate": "pre-launch orders per user",
+        "test": "Welch t",
+        "stat": -0.22024504216871033,
+        "p": 0.8256813902954211,
+        "mean_treat": 3.40757417764717,
+        "mean_control": 3.4141230504257964,
+        "pass_p_gt_0.05": true
+      },
+      {
+        "covariate": "pre-launch GMV per user (INR)",
+        "test": "Welch t",
+        "stat": -0.6223378789630087,
+        "p": 0.5337231001392787,
+        "mean_treat": 1961.7794449710875,
+        "mean_control": 1972.910631996938,
+        "pass_p_gt_0.05": true
+      },
+      {
+        "covariate": "pre-launch AOV (order level, INR)",
+        "test": "Welch t",
+        "stat": -1.4830352677596301,
+        "p": 0.1380672412873594,
+        "mean_treat": 575.7114424213763,
+        "mean_control": 577.8674648972843,
+        "pass_p_gt_0.05": true
+      },
+      {
+        "covariate": "pre-launch any-order rate",
+        "test": "chi-square (2x2)",
+        "stat": 9.73194299210726,
+        "p": 0.001810929523629176,
+        "mean_treat": 0.8681865579675798,
+        "mean_control": 0.8576691225720027,
+        "pass_p_gt_0.05": false
+      },
+      {
+        "covariate": "city distribution",
+        "test": "chi-square",
+        "stat": 2.4061572696258606,
+        "p": 0.49248947810412347,
+        "mean_treat": NaN,
+        "mean_control": NaN,
+        "pass_p_gt_0.05": true
+      },
+      {
+        "covariate": "signup cohort distribution",
+        "test": "chi-square",
+        "stat": 9.961884110616682,
+        "p": 0.04107465701032411,
+        "mean_treat": NaN,
+        "mean_control": NaN,
+        "pass_p_gt_0.05": false
+      },
+      {
+        "covariate": "tenure at launch (months)",
+        "test": "Welch t",
+        "stat": -2.6180310197564816,
+        "p": 0.00884704970919829,
+        "mean_treat": 8.331707211039054,
+        "mean_control": 8.428672708419278,
+        "pass_p_gt_0.05": false
+      }
+    ],
+    "pass": false
+  },
+  "itt": {
+    "conversion": {
+      "p1": 0.21528106929566784,
+      "p2": 0.2117500717634676,
+      "diff": 0.0035309975322002363,
+      "diff_ci95": [
+        -0.004307049686671501,
+        0.011369044751071974
+      ],
+      "z": 0.8829200723548178,
+      "p": 0.3772794577213896,
+      "treat_pct": 21.528106929566786,
+      "control_pct": 21.17500717634676,
+      "lift_pct": 1.6675307369645065,
+      "treat_wilson_ci95": [
+        20.9787066590202,
+        22.087873461748945
+      ],
+      "control_wilson_ci95": [
+        20.62647199486651,
+        21.73413557151391
+      ],
+      "diff_ci95_pp": [
+        -0.43070496866715013,
+        1.1369044751071973
+      ],
+      "treat_orderers": 4542,
+      "control_orderers": 4426,
+      "diff_ci95_bootstrap_pp": [
+        -0.42249428035162934,
+        1.1281871090906939
+      ],
+      "lift_ci95_bootstrap_pct": [
+        -1.9590936830658794,
+        5.424365889223808
+      ]
+    },
+    "frequency": {
+      "treat_mean": 0.74670584889563,
+      "control_mean": 0.6501291742416994,
+      "welch": {
+        "t": 6.391413745619907,
+        "p": 1.6609750493178342e-10
+      },
+      "mannwhitney": {
+        "U": 222638186.5,
+        "p": 0.016047641520014845
+      },
+      "lift_pct": 14.854997818945147,
+      "logratio": {
+        "lift_pct": 14.854997818945147,
+        "ci95_low_pct": 10.088366265157855,
+        "ci95_high_pct": 19.828016088607892,
+        "z": 6.404205573356317
+      },
+      "diff_ci95_bootstrap": [
+        0.06706477083913641,
+        0.1265426788342121
+      ],
+      "lift_ci95_bootstrap_pct": [
+        10.125424521698221,
+        19.875767323688923
+      ]
+    },
+    "aov": {
+      "treat_mean": 475.5359407134696,
+      "control_mean": 474.54272205460296,
+      "welch": {
+        "t": 0.37564861664241694,
+        "p": 0.7071809123366546
+      },
+      "lift_pct": 0.20930015627809162,
+      "logratio": {
+        "lift_pct": 0.20930015627809162,
+        "ci95_low_pct": -0.8780111933469059,
+        "ci95_high_pct": 1.3085386876036997,
+        "z": 0.3756218095714015
+      },
+      "diff_ci95_bootstrap": [
+        -4.192609086723196,
+        6.260266983366089
+      ],
+      "lift_ci95_bootstrap_pct": [
+        -0.8776290345490891,
+        1.3255539515600345
+      ]
+    },
+    "contribution_margin_per_order": {
+      "treat_mean": -35.80276968384914,
+      "control_mean": -11.101347972672071,
+      "welch": {
+        "t": -41.81574292236621,
+        "p": 0.0
+      },
+      "store_alloc_per_order": 70.23140101557442,
+      "diff": -24.70142171117707,
+      "diff_ci95_bootstrap": [
+        -25.85574193442754,
+        -23.52239825696517
+      ]
+    },
+    "contribution_margin_per_user": {
+      "treat_mean": -26.734137529593298,
+      "control_mean": -7.2173101904430546,
+      "welch": {
+        "t": -33.24462924696875,
+        "p": 1.502395873274844e-238
+      },
+      "diff": -19.516827339150243,
+      "diff_ci95_bootstrap": [
+        -20.684487326328583,
+        -18.376993993297443
+      ],
+      "lift_pct": 270.4169118987548,
+      "lift_ci95_bootstrap_pct": [
+        239.7806814569875,
+        306.0677802742769
+      ]
+    }
+  },
+  "subgroups": {
+    "city": [
+      {
+        "subgroup": "Bengaluru",
+        "users_treat": 7255,
+        "users_control": 7119,
+        "orders_treat": 5339,
+        "orders_control": 4731,
+        "freq_treat": 0.7359062715368712,
+        "freq_control": 0.6645596291613991,
+        "lift_pct": 10.735927860304063,
+        "lift_ci95_low_pct": 3.024159603217025,
+        "lift_ci95_high_pct": 19.02495265488735,
+        "welch_p": 0.005675006976060507,
+        "conv_treat_pct": 21.337008959338387,
+        "conv_control_pct": 21.64629863744908,
+        "cm_per_user_treat": -25.538328604018165,
+        "cm_per_user_control": -7.585685096879135
+      },
+      {
+        "subgroup": "Gurugram",
+        "users_treat": 3729,
+        "users_control": 3798,
+        "orders_treat": 2854,
+        "orders_control": 2385,
+        "freq_treat": 0.7653526414588362,
+        "freq_control": 0.6279620853080569,
+        "lift_pct": 21.878797998350528,
+        "lift_ci95_low_pct": 10.122455327780578,
+        "lift_ci95_high_pct": 34.890212512137886,
+        "welch_p": 0.00014618003468830246,
+        "conv_treat_pct": 21.533923303834808,
+        "conv_control_pct": 20.537124802527646,
+        "cm_per_user_treat": -27.87019493120123,
+        "cm_per_user_control": -7.645143502407841
+      },
+      {
+        "subgroup": "Hyderabad",
+        "users_treat": 3727,
+        "users_control": 3731,
+        "orders_treat": 2655,
+        "orders_control": 2406,
+        "freq_treat": 0.7123691977461766,
+        "freq_control": 0.644867327794157,
+        "lift_pct": 10.467559301370954,
+        "lift_ci95_low_pct": -0.22051796513369304,
+        "lift_ci95_high_pct": 22.300511178618287,
+        "welch_p": 0.05576614786711855,
+        "conv_treat_pct": 20.740541990877382,
+        "conv_control_pct": 21.09354060573573,
+        "cm_per_user_treat": -25.481616285578234,
+        "cm_per_user_control": -5.888917996106149
+      },
+      {
+        "subgroup": "Mumbai",
+        "users_treat": 6387,
+        "users_control": 6254,
+        "orders_treat": 4906,
+        "orders_control": 4067,
+        "freq_treat": 0.7681227493345859,
+        "freq_control": 0.6503038055644388,
+        "lift_pct": 18.117523342476026,
+        "lift_ci95_low_pct": 9.416540577582634,
+        "lift_ci95_high_pct": 27.51042252764129,
+        "welch_p": 2.0505058669062275e-05,
+        "conv_treat_pct": 22.201346485047754,
+        "conv_control_pct": 21.074512312120245,
+        "cm_per_user_treat": -28.160062436575558,
+        "cm_per_user_control": -7.330655153556306
+      }
+    ],
+    "tenure": [
+      {
+        "subgroup": "tenure >12m",
+        "users_treat": 4595,
+        "users_control": 4783,
+        "orders_treat": 3502,
+        "orders_control": 3203,
+        "freq_treat": 0.762132752992383,
+        "freq_control": 0.6696633911770855,
+        "lift_pct": 13.808334610133244,
+        "lift_ci95_low_pct": 4.045855547856858,
+        "lift_ci95_high_pct": 24.486813612431746,
+        "welch_p": 0.004846657725905286,
+        "conv_treat_pct": 21.305767138193687,
+        "conv_control_pct": 21.38825005226845,
+        "cm_per_user_treat": -27.8128030808578,
+        "cm_per_user_control": -7.552581988895012
+      },
+      {
+        "subgroup": "tenure 6-12m",
+        "users_treat": 9519,
+        "users_control": 9409,
+        "orders_treat": 7347,
+        "orders_control": 6014,
+        "freq_treat": 0.7718247715096124,
+        "freq_control": 0.6391752577319587,
+        "lift_pct": 20.75323038134258,
+        "lift_ci95_low_pct": 13.448251193427696,
+        "lift_ci95_high_pct": 28.528580160029193,
+        "welch_p": 3.5256873552572622e-09,
+        "conv_treat_pct": 22.376300031515918,
+        "conv_control_pct": 21.160590923583804,
+        "cm_per_user_treat": -27.661778134407523,
+        "cm_per_user_control": -7.3615902973392
+      },
+      {
+        "subgroup": "tenure <6m",
+        "users_treat": 6984,
+        "users_control": 6710,
+        "orders_treat": 4905,
+        "orders_control": 4372,
+        "freq_treat": 0.7023195876288659,
+        "freq_control": 0.651564828614009,
+        "lift_pct": 7.789671385857511,
+        "lift_ci95_low_pct": -0.04879006027529442,
+        "lift_ci95_high_pct": 16.242847530087133,
+        "welch_p": 0.051679859925521966,
+        "conv_treat_pct": 20.518327605956472,
+        "conv_control_pct": 21.04321907600596,
+        "cm_per_user_treat": -24.760099854151274,
+        "cm_per_user_control": -6.776008172889915
+      }
+    ]
+  },
+  "adjusted_itt": {
+    "raw_frequency": {
+      "treat": 0.74670584889563,
+      "control": 0.6501291742416994,
+      "diff": 0.0965766746539306,
+      "lift_pct": 14.854997818945147
+    },
+    "regression_adjusted": {
+      "formula": "night_orders ~ treat + pre_orders + pre_any + tenure_months + city dummies (HC1 SE)",
+      "treat_coef": 0.09694574881970287,
+      "se": 0.01512687652405355,
+      "p": 1.4662986306204536e-10,
+      "ci95": [
+        0.06729761563397348,
+        0.12659388200543226
+      ],
+      "treat_effect_lift_pct": 14.91176717808102,
+      "lift_ci95_pct": [
+        10.351422194284448,
+        19.472112161877586
+      ],
+      "nk": {
+        "const": 0.617,
+        "is_treat": 0.0969,
+        "pre_orders": 0.0047,
+        "pre_any": -0.0103,
+        "tenure_months": 0.0033,
+        "city_Gurugram": -0.0037,
+        "city_Hyderabad": -0.0216,
+        "city_Mumbai": 0.0088
+      }
+    },
+    "cuped": {
+      "theta_pre_orders": 0.004178575066869819,
+      "treat_effect": 0.0966040396104394,
+      "se": 0.01510986403410213,
+      "p": 1.6219248166748912e-10,
+      "ci95": [
+        0.06698925029230213,
+        0.12621882892857667
+      ],
+      "lift_pct": 14.85920697577014
+    }
+  },
+  "novelty": {
+    "weekly": [
+      {
+        "week": 9,
+        "orders_treat": 2287,
+        "orders_control": 1659,
+        "orders_per_user_treat": 0.10839890036970329,
+        "orders_per_user_control": 0.07937039517749497,
+        "lift_pct": 37.85412899336951,
+        "lift_ci95_low_pct": 29.410346474277116,
+        "lift_ci95_high_pct": 46.84885249339732,
+        "z": 9.954462439419427,
+        "p": 0.0
+      },
+      {
+        "week": 10,
+        "orders_treat": 2117,
+        "orders_control": 1649,
+        "orders_per_user_treat": 0.10034126457484122,
+        "orders_per_user_control": 0.07889197206008994,
+        "lift_pct": 28.380836870830816,
+        "lift_ci95_low_pct": 20.376712634363294,
+        "lift_ci95_high_pct": 36.91717372044223,
+        "z": 7.60635929450441,
+        "p": 2.8199664825478976e-14
+      },
+      {
+        "week": 11,
+        "orders_treat": 2012,
+        "orders_control": 1779,
+        "orders_per_user_treat": 0.09536448952507347,
+        "orders_per_user_control": 0.08511147258635537,
+        "lift_pct": 13.097245643620003,
+        "lift_ci95_low_pct": 6.10852321842783,
+        "lift_ci95_high_pct": 20.546272666924814,
+        "z": 3.78185565167796,
+        "p": 0.00015566362310126536
+      },
+      {
+        "week": 12,
+        "orders_treat": 1908,
+        "orders_control": 1652,
+        "orders_per_user_treat": 0.09043511233292255,
+        "orders_per_user_control": 0.07903549899531145,
+        "lift_pct": 15.496368038740925,
+        "lift_ci95_low_pct": 8.133915310606877,
+        "lift_ci95_high_pct": 23.360103921362697,
+        "z": 4.286861392828893,
+        "p": 1.8121528397863074e-05
+      },
+      {
+        "week": 13,
+        "orders_treat": 1863,
+        "orders_control": 1675,
+        "orders_per_user_treat": 0.08830220874016495,
+        "orders_per_user_control": 0.08013587216534303,
+        "lift_pct": 11.223880597014935,
+        "lift_ci95_low_pct": 4.120594231900587,
+        "lift_ci95_high_pct": 18.811765398750204,
+        "z": 3.1591786898721477,
+        "p": 0.0015821445189647676
+      },
+      {
+        "week": 14,
+        "orders_treat": 1934,
+        "orders_control": 1703,
+        "orders_per_user_treat": 0.09166745663096028,
+        "orders_per_user_control": 0.08147545689407712,
+        "lift_pct": 13.564298297122734,
+        "lift_ci95_low_pct": 6.403526032378037,
+        "lift_ci95_high_pct": 21.206978082600635,
+        "z": 3.8277854694225613,
+        "p": 0.00012930137826216992
+      },
+      {
+        "week": 15,
+        "orders_treat": 1856,
+        "orders_control": 1711,
+        "orders_per_user_treat": 0.08797042373684709,
+        "orders_per_user_control": 0.08185819538800115,
+        "lift_pct": 8.47457627118644,
+        "lift_ci95_low_pct": 1.5780921597882136,
+        "lift_ci95_high_pct": 15.839286277435605,
+        "z": 2.427150539718581,
+        "p": 0.01521793983985087
+      },
+      {
+        "week": 16,
+        "orders_treat": 1777,
+        "orders_control": 1761,
+        "orders_per_user_treat": 0.08422599298511707,
+        "orders_per_user_control": 0.08425031097502632,
+        "lift_pct": 0.9085746734809774,
+        "lift_ci95_low_pct": -5.527182833200229,
+        "lift_ci95_high_pct": 7.782754320275509,
+        "z": 0.26899213876188716,
+        "p": 0.7879357321525966
+      }
+    ],
+    "ols_panel": {
+      "formula": "night_orders ~ const + treat + week_since_launch + treat*week_since_launch",
+      "n_obs": 336000,
+      "n_clusters": 42000,
+      "coefs": {
+        "const": {
+          "coef": 0.0791670653526168,
+          "se": 0.0018288977483368358,
+          "p": 0.0,
+          "ci95": [
+            0.07558249163447021,
+            0.0827516390707634
+          ]
+        },
+        "is_treat": {
+          "coef": 0.027258052803452414,
+          "se": 0.002851487201290511,
+          "p": 1.1862367335381373e-21,
+          "ci95": [
+            0.021669240586546096,
+            0.03284686502035873
+          ]
+        },
+        "week_since": {
+          "coef": 0.0004664625394702454,
+          "se": 0.00030032912691876803,
+          "p": 0.1203822485118488,
+          "ci95": [
+            -0.00012217173279889878,
+            0.0010550968117393896
+          ]
+        },
+        "inter": {
+          "coef": -0.003374659660389318,
+          "se": 0.00044859981714628715,
+          "p": 5.367675313636205e-14,
+          "ci95": [
+            -0.004253899145467295,
+            -0.002495420175311341
+          ]
+        }
+      }
+    },
+    "poisson_panel": {
+      "formula": "log E[night_orders] ~ const + treat + week_since_launch + treat*week_since_launch",
+      "coefs": {
+        "const": {
+          "coef": -2.5359428752775965,
+          "se": 0.022859934626830343,
+          "p": 0.0,
+          "ci95": [
+            -2.5807475238351243,
+            -2.491138226720069
+          ],
+          "rate_ratio": 0.0791870205704871,
+          "rate_ratio_ci95": [
+            0.07571738231443056,
+            0.08281564992290642
+          ]
+        },
+        "is_treat": {
+          "coef": 0.30222200961091933,
+          "se": 0.03141822038800354,
+          "p": 6.626586437767983e-22,
+          "ci95": [
+            0.24064342919209034,
+            0.3638005900297483
+          ],
+          "rate_ratio": 1.3528615416363352,
+          "rate_ratio_ci95": [
+            1.2720673723408793,
+            1.4387872770218249
+          ]
+        },
+        "week_since": {
+          "coef": 0.005740141597560175,
+          "se": 0.003695252313635997,
+          "p": 0.12033169586472675,
+          "ci95": [
+            -0.0015024198509546874,
+            0.012982703046075038
+          ],
+          "rate_ratio": 1.005756647777831,
+          "rate_ratio_ci95": [
+            0.9984987082167351,
+            1.0130673442290852
+          ]
+        },
+        "inter": {
+          "coef": -0.03693058481129824,
+          "se": 0.005124136869773075,
+          "p": 5.712181515549945e-13,
+          "ci95": [
+            -0.046973708527907276,
+            -0.026887461094689202
+          ],
+          "rate_ratio": 0.9637430314316113,
+          "rate_ratio_ci95": [
+            0.9541124822823142,
+            0.9734707886969737
+          ]
+        }
+      }
+    }
+  }
+}

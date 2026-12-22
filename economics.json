@@ -1,0 +1,209 @@
+{
+  "store_night_spine": {
+    "spine_rows": 896,
+    "nights": 56,
+    "stores_night_enabled": 16,
+    "stores_per_city_night": {
+      "Bengaluru": 224,
+      "Gurugram": 224,
+      "Hyderabad": 224,
+      "Mumbai": 224
+    },
+    "store_night_cost_total": 2060800.0
+  },
+  "waterfall": {
+    "night": {
+      "delivered_orders": 29343,
+      "gmv": 13940154.26,
+      "discount": 318078.94,
+      "net_goods_margin": 2996856.57,
+      "delivery_fee": 339725.0,
+      "refund_gmv": -378998.28,
+      "refund_impact_on_net_revenue": 83379.62,
+      "net_revenue": 3253201.95,
+      "rider_cost": 1701894.0,
+      "packaging_cost": 205401.0,
+      "night_store_cost": 2060800.0,
+      "contribution_margin": -714893.05,
+      "cm_per_order": -24.36
+    },
+    "day": {
+      "delivered_orders": 144383,
+      "gmv": 83063651.18,
+      "discount": 1693106.82,
+      "net_goods_margin": 17901519.76,
+      "delivery_fee": 2165745.0,
+      "refund_gmv": -1503782.75,
+      "refund_impact_on_net_revenue": 330832.2,
+      "net_revenue": 19736432.55,
+      "rider_cost": 5026270.0,
+      "packaging_cost": 1010681.0,
+      "night_store_cost": 0.0,
+      "contribution_margin": 13699481.55,
+      "cm_per_order": 94.88
+    }
+  },
+  "by_hour_band": [
+    {
+      "hour_band": "00-04",
+      "delivered_orders": 29343,
+      "orders_pct": 16.89,
+      "gmv": 13940154.26,
+      "net_revenue": 3253201.95,
+      "rider_cost": 1701894.0,
+      "packaging_cost": 205401.0,
+      "night_store_cost": 2060800.0,
+      "contribution_margin": -714893.05,
+      "cm_per_order": -24.36
+    },
+    {
+      "hour_band": "04-06",
+      "delivered_orders": 0,
+      "orders_pct": 0.0,
+      "gmv": 0.0,
+      "net_revenue": 0.0,
+      "rider_cost": 0.0,
+      "packaging_cost": 0.0,
+      "night_store_cost": 0.0,
+      "contribution_margin": 0.0,
+      "cm_per_order": null
+    },
+    {
+      "hour_band": "06-22",
+      "delivered_orders": 129727,
+      "orders_pct": 74.67,
+      "gmv": 74629428.86,
+      "net_revenue": 17733186.56,
+      "rider_cost": 4410718.0,
+      "packaging_cost": 908089.0,
+      "night_store_cost": 0.0,
+      "contribution_margin": 12414379.56,
+      "cm_per_order": 95.7
+    },
+    {
+      "hour_band": "22-24",
+      "delivered_orders": 14656,
+      "orders_pct": 8.44,
+      "gmv": 8434222.32,
+      "net_revenue": 2003246.0,
+      "rider_cost": 615552.0,
+      "packaging_cost": 102592.0,
+      "night_store_cost": 0.0,
+      "contribution_margin": 1285102.0,
+      "cm_per_order": 87.68
+    }
+  ],
+  "by_city_night": [
+    {
+      "city": "Bengaluru",
+      "night_delivered_orders": 10070,
+      "night_orders_per_store_night": 44.96,
+      "gmv": 4806626.25,
+      "net_revenue": 1122497.14,
+      "rider_cost": 584060.0,
+      "packaging_cost": 70490.0,
+      "night_store_cost": 515200.0,
+      "contribution_margin": -47252.86,
+      "cm_per_night_order": -4.69
+    },
+    {
+      "city": "Gurugram",
+      "night_delivered_orders": 5239,
+      "night_orders_per_store_night": 23.39,
+      "gmv": 2469618.56,
+      "net_revenue": 575513.1,
+      "rider_cost": 303862.0,
+      "packaging_cost": 36673.0,
+      "night_store_cost": 515200.0,
+      "contribution_margin": -280221.9,
+      "cm_per_night_order": -53.49
+    },
+    {
+      "city": "Hyderabad",
+      "night_delivered_orders": 5061,
+      "night_orders_per_store_night": 22.59,
+      "gmv": 2420228.8,
+      "net_revenue": 567464.58,
+      "rider_cost": 293538.0,
+      "packaging_cost": 35427.0,
+      "night_store_cost": 515200.0,
+      "contribution_margin": -276700.42,
+      "cm_per_night_order": -54.67
+    },
+    {
+      "city": "Mumbai",
+      "night_delivered_orders": 8973,
+      "night_orders_per_store_night": 40.06,
+      "gmv": 4243680.65,
+      "net_revenue": 987727.13,
+      "rider_cost": 520434.0,
+      "packaging_cost": 62811.0,
+      "night_store_cost": 515200.0,
+      "contribution_margin": -110717.87,
+      "cm_per_night_order": -12.34
+    }
+  ],
+  "breakeven_by_city": [
+    {
+      "city": "Hyderabad",
+      "current_orders_per_store_night": 22.59,
+      "breakeven_orders_per_store_night": 48.81,
+      "current_aov": 478.21,
+      "breakeven_aov": 732.62,
+      "current_delivery_fee_per_order": 11.89,
+      "breakeven_delivery_fee_per_order": 66.56,
+      "variable_cm_per_order": 47.12,
+      "fixed_cost_per_night_order": 101.8,
+      "net_refund_rate_pct": 2.4,
+      "discount_rate_pct": 2.32
+    },
+    {
+      "city": "Gurugram",
+      "current_orders_per_store_night": 23.39,
+      "breakeven_orders_per_store_night": 51.28,
+      "current_aov": 471.39,
+      "breakeven_aov": 720.28,
+      "current_delivery_fee_per_order": 11.38,
+      "breakeven_delivery_fee_per_order": 64.87,
+      "variable_cm_per_order": 44.85,
+      "fixed_cost_per_night_order": 98.34,
+      "net_refund_rate_pct": 2.73,
+      "discount_rate_pct": 2.32
+    },
+    {
+      "city": "Mumbai",
+      "current_orders_per_store_night": 40.06,
+      "breakeven_orders_per_store_night": 51.02,
+      "current_aov": 472.94,
+      "breakeven_aov": 530.33,
+      "current_delivery_fee_per_order": 11.33,
+      "breakeven_delivery_fee_per_order": 23.67,
+      "variable_cm_per_order": 45.08,
+      "fixed_cost_per_night_order": 57.42,
+      "net_refund_rate_pct": 2.82,
+      "discount_rate_pct": 2.28
+    },
+    {
+      "city": "Bengaluru",
+      "current_orders_per_store_night": 44.96,
+      "breakeven_orders_per_store_night": 49.49,
+      "current_aov": 477.32,
+      "breakeven_aov": 499.14,
+      "current_delivery_fee_per_order": 11.75,
+      "breakeven_delivery_fee_per_order": 16.44,
+      "variable_cm_per_order": 46.47,
+      "fixed_cost_per_night_order": 51.16,
+      "net_refund_rate_pct": 2.78,
+      "discount_rate_pct": 2.25
+    }
+  ],
+  "night_breakeven_overall": {
+    "night_var_cm_per_order": 45.87,
+    "night_breakeven_total_orders": 44929.0,
+    "night_breakeven_orders_per_store_night": 50.14,
+    "night_current_orders_per_store_night": 32.75,
+    "night_breakeven_aov": 588.4,
+    "night_breakeven_delivery_fee_per_order": 35.94
+  },
+  "sql_cross_check_pass": true
+}
