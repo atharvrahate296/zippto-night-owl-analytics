@@ -2,17 +2,22 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import duckdb
 
-from pathlib import Path
+# --- Repository layout ----------------------------------------------------- #
+ROOT = Path(__file__).resolve().parents[1]
+RAW_DIR = ROOT / "data" / "raw"            # immutable inputs (tracked)
+SQL_DIR = ROOT / "sql"                      # DuckDB SQL (cleaning + the 12 questions)
+PROCESSED = ROOT / "data" / "processed"    # generated warehouse (gitignored)
+REPORTS = ROOT / "reports"                  # human-readable markdown documents
+RESULTS = ROOT / "results"                  # machine-readable JSON/CSV outputs
 
-ROOT = Path(__file__).resolve().parent
-DATASET = ROOT / "dataset"
-PROCESSED = ROOT / "data_processed"
 DUCKDB_PATH = PROCESSED / "zippto.duckdb"
 ORDERS_PARQUET = PROCESSED / "orders_clean.parquet"
 AUDIT_JSON = PROCESSED / "cleaning_audit.json"
+RAW_PROFILE_JSON = PROCESSED / "raw_profile.json"
 
 # --- Canonical analysis constants (context.md §5) ---
 LAUNCH_TS = "2026-09-28 00:00:00"   # Night Owl launch, IST (week 9)
@@ -38,12 +43,18 @@ EXPECTED_RAW = {
 }
 
 
+def ensure_dirs() -> None:
+    """Create the generated directories if they do not exist yet."""
+    for d in (PROCESSED, REPORTS, RESULTS):
+        d.mkdir(parents=True, exist_ok=True)
+
+
 def load_costs() -> dict:
     """Load the official unit-economics cost sheet."""
-    return json.loads((DATASET / "cost_sheet.json").read_text())
+    return json.loads((RAW_DIR / "cost_sheet.json").read_text())
 
 
 def connect(read_only: bool = False) -> duckdb.DuckDBPyConnection:
     """Open (or create) the project DuckDB database."""
-    PROCESSED.mkdir(exist_ok=True)
+    PROCESSED.mkdir(parents=True, exist_ok=True)
     return duckdb.connect(str(DUCKDB_PATH), read_only=read_only)

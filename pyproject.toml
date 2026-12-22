@@ -1,0 +1,13 @@
+[project]
+name = "zippto-night-owl"
+version = "1.0.0"
+description = "Zippto Night Owl — data cleaning, unit economics, causal experiment readout, and bonus forecasting / NL-to-SQL models (India AI Open Round 2)."
+readme = "README.md"
+requires-python = ">=3.11"
+# The analysis stack is pinned in requirements.txt:
+#   pip install -r requirements.txt
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

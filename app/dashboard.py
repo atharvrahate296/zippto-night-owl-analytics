@@ -1,24 +1,32 @@
-"""dashboard.py — Zippto Night Owl: thin Streamlit presentation layer.
+"""app/dashboard.py — Zippto Night Owl: thin Streamlit presentation layer.
 
-Run:  .venv\\Scripts\\streamlit.exe run dashboard.py
+Run:  .venv\\Scripts\\streamlit.exe run app/dashboard.py
 Optional: set GEMINI_API_KEY (or .streamlit/secrets.toml) to enable the live Ask-the-Data tab.
 
 The dashboard owns no analysis logic: numbers come from the reproducible artifacts
-(answers.json, economics.json, experiment.json, halo.json, forecast.csv/json, nl2sql.json)
+(results/answers.json, results/economics.json, results/experiment.json, results/halo.json, results/forecast.csv/json, results/nl2sql.json)
 and from read-only DuckDB queries against orders_clean for the filtered views.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import altair as alt
 import duckdb
 import pandas as pd
 import streamlit as st
 
-from common import DUCKDB_PATH, ROOT
+# Allow `streamlit run app/dashboard.py` from a fresh checkout (Streamlit puts app/ on sys.path).
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from nightowl import nl2sql as nl2sql_mod  # noqa: E402
+from nightowl.config import DUCKDB_PATH  # noqa: E402
 
 st.set_page_config(page_title="Zippto Night Owl · Analytics", page_icon="🌙", layout="wide")
 
@@ -34,10 +42,8 @@ def get_con():
     # On a fresh clone (e.g. Streamlit Community Cloud) the warehouse does not exist yet:
     # rebuild it from the tracked raw dataset with the same script used locally.
     if not DUCKDB_PATH.exists():
-        import subprocess
-        import sys
-        with st.spinner("First run: building the cleaned DuckDB warehouse from dataset/orders.csv ..."):
-            subprocess.run([sys.executable, str(ROOT / "01_clean.py")], cwd=str(ROOT), check=True)
+        with st.spinner("First run: building the cleaned DuckDB warehouse from data/raw/orders.csv ..."):
+            subprocess.run([sys.executable, "-m", "nightowl.clean"], cwd=str(ROOT), check=True)
     return duckdb.connect(str(DUCKDB_PATH), read_only=True)
 
 
@@ -141,12 +147,12 @@ st.sidebar.divider()
 st.sidebar.caption("Numbers refresh from local artifacts and read-only DuckDB. "
                    "Economics / experiment / forecast tabs use the full since-launch sample.")
 
-answers = load_json("answers.json") or {}
-econ = load_json("economics.json") or {}
-exp = load_json("experiment.json") or {}
-halo = load_json("halo.json") or {}
-fc = load_json("forecast.json") or {}
-nl = load_json("nl2sql.json")
+answers = load_json("results/answers.json") or {}
+econ = load_json("results/economics.json") or {}
+exp = load_json("results/experiment.json") or {}
+halo = load_json("results/halo.json") or {}
+fc = load_json("results/forecast.json") or {}
+nl = load_json("results/nl2sql.json")
 
 tabs = st.tabs(["📊 Executive & Unit Economics", "🧪 Experiment & Novelty", "🔮 4-Week Forecast", "💬 Ask the Data"])
 
@@ -264,7 +270,7 @@ with tabs[1]:
             st.caption(f"Robustness: raw +{itt['frequency']['lift_pct']:.2f}% · OLS adjusted "
                        f"+{adj['regression_adjusted']['treat_effect_lift_pct']:.2f}% · CUPED +{adj['cuped']['lift_pct']:.2f}% "
                        f"(p={adj['cuped']['p']:.2e}). A/A balance: {exp['aa_balance']['pass']} "
-                       "— see experiment.md for the small any-order-rate imbalance and how it is handled.")
+                       "— see reports/experiment.md for the small any-order-rate imbalance and how it is handled.")
 
         left, right = st.columns([1.1, 1])
         with left:
@@ -315,7 +321,7 @@ with tabs[1]:
 # --------------------------------------------------------------------------- #
 with tabs[2]:
     st.subheader("4-week night demand forecast — weeks 17–20 (23 Nov – 20 Dec 2026)")
-    fcf = load_csv("forecast.csv")
+    fcf = load_csv("results/forecast.csv")
     if fc and fcf is not None:
         fw = pd.DataFrame(fc["four_week_summary"])
         fw["model"] = fw["series"].map(fc["selected_model_per_series"])
@@ -347,7 +353,7 @@ with tabs[2]:
             c = fc["conformal"]
             st.caption(f"Selected model per series: {fc['selected_model_per_series']}. "
                        f"Conformal coverage on holdout: 80% PI → {100*c['backtest_coverage_80']:.1f}%, 95% PI → {100*c['backtest_coverage_95']:.1f}%. "
-                       "Night demand is flat and low-seasonality: ML ties the 14-day moving average (see forecast.md).")
+                       "Night demand is flat and low-seasonality: ML ties the 14-day moving average (see reports/forecast.md).")
 
 # --------------------------------------------------------------------------- #
 # Tab 4 — Ask the Data (NL-to-SQL)
@@ -357,14 +363,8 @@ with tabs[3]:
     st.caption("Questions are translated to ONE read-only DuckDB SELECT over orders_clean and the clean views, executed in a sandbox, "
                "and shown with the resulting table. Powered by Google Gemini when GEMINI_API_KEY is configured.")
 
-    def _get_mod():
-        spec = importlib.util.spec_from_file_location("nl2sql_mod", str(ROOT / "07_nl2sql.py"))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
-    sample = (pd.DataFrame([{"id": g["id"], "kind": g["kind"], "question": g["question"]} for g in _get_mod().load_gold_expected(get_con())])
-              if (ROOT / "07_nl2sql.py").exists() else pd.DataFrame())
+    sample = pd.DataFrame([{"id": g["id"], "kind": g["kind"], "question": g["question"]}
+                           for g in nl2sql_mod.load_gold_expected(get_con())])
 
     if nl:
         with st.expander(f"Last benchmark run — {nl.get('mode')} · {nl.get('model')} · exact match {nl.get('exact_match_rate_pct')}%", expanded=False):
@@ -390,7 +390,7 @@ with tabs[3]:
         if not question:
             st.warning("Type a question first.")
         else:
-            mod = _get_mod()
+            mod = nl2sql_mod
             con = get_con()
             if not api_key:
                 # offline fallback: if the question is in the gold set, show the reference SQL + answer

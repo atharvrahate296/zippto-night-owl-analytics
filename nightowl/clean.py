@@ -1,17 +1,17 @@
-"""01_clean.py — Zippto Night Owl: Python cleaning engine + audit + SQL/Python parity gate.
+"""nightowl/clean.py — Zippto Night Owl: Python cleaning engine + audit + SQL/Python parity gate.
 
-Run:  .venv\\Scripts\\python.exe 01_clean.py
+Run:  .venv\\Scripts\\python.exe -m nightowl.clean
 
 What it does
-  1. Cleans dataset/orders.csv in pandas (same deterministic rules as 01_clean.sql):
+  1. Cleans data/raw/orders.csv in pandas (same deterministic rules as sql/clean_orders.sql):
        timezone -> city canonicalisation -> dedupe -> refund linkage -> drop tests -> derive
-  2. Writes `orders_clean_py` to data_processed/zippto.duckdb.
-  3. Executes 01_clean.sql (DuckDB engine) -> `orders_clean_sql`.
+  2. Writes `orders_clean_py` to data/processed/zippto.duckdb.
+  3. Executes sql/clean_orders.sql (DuckDB engine) -> `orders_clean_sql`.
   4. PARITY GATE: asserts orders_clean_py == orders_clean_sql cell-by-cell (every
      column, NULL-safe) and on row count. Fails loudly if anything differs.
   5. Promotes the verified result to canonical `orders_clean` (+ Parquet) and creates
      convenience views for the dimension files.
-  6. Writes data_processed/cleaning_audit.json (before/after reconciliation vs context.md).
+  6. Writes data/processed/cleaning_audit.json (before/after reconciliation vs context.md).
 """
 from __future__ import annotations
 
@@ -21,15 +21,16 @@ import os
 import numpy as np
 import pandas as pd
 
-from common import (
+from .config import (
     AUDIT_JSON,
-    DATASET,
     EXPECTED_RAW,
     LAUNCH_TS,
     NIGHT_HOURS,
     ORDERS_PARQUET,
     PROCESSED,
+    RAW_DIR,
     ROOT,
+    SQL_DIR,
     WEEK1_START,
     connect,
 )
@@ -55,7 +56,7 @@ FINAL_COLS = [
 # --------------------------------------------------------------------------- #
 def load_raw() -> pd.DataFrame:
     return pd.read_csv(
-        DATASET / "orders.csv",
+        RAW_DIR / "orders.csv",
         dtype={"created_at": "str", "promo_code": "str", "city": "str", "order_id": "str"},
     )
 
@@ -189,7 +190,7 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         ((final["status"] == "REFUNDED") & final["parent_order_id"].isna()).sum()
     )
     audit["missing_customers_after_clean"] = int(
-        (~final["customer_id"].isin(pd.read_csv(DATASET / "customers.csv")["customer_id"])).sum()
+        (~final["customer_id"].isin(pd.read_csv(RAW_DIR / "customers.csv")["customer_id"])).sum()
     )
     audit["clean_by_week"] = {int(k): int(v) for k, v in final["week_num"].value_counts().sort_index().items()}
     return final, audit
@@ -199,8 +200,8 @@ def clean_python(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 # SQL engine + parity
 # --------------------------------------------------------------------------- #
 def run_sql_engine(con) -> None:
-    os.chdir(ROOT)  # SQL uses repo-relative dataset/orders.csv
-    con.execute((ROOT / "01_clean.sql").read_text())
+    os.chdir(ROOT)  # SQL uses repo-relative data/raw/orders.csv
+    con.execute((SQL_DIR / "clean_orders.sql").read_text())
 
 
 def check_parity(con) -> dict:
@@ -233,7 +234,7 @@ def check_parity(con) -> dict:
 
 
 def create_dim_views(con) -> None:
-    ds = DATASET.as_posix()
+    ds = RAW_DIR.as_posix()
     specs = {
         "stores": f"columns={{'store_id':'VARCHAR','city':'VARCHAR','night_enabled':'BOOLEAN'}}",
         "customers": f"columns={{'customer_id':'VARCHAR','city':'VARCHAR','signup_date':'DATE'}}",
@@ -250,7 +251,7 @@ def create_dim_views(con) -> None:
 
 # --------------------------------------------------------------------------- #
 def main() -> None:
-    PROCESSED.mkdir(exist_ok=True)
+    PROCESSED.mkdir(parents=True, exist_ok=True)
     raw = load_raw()
     final, audit = clean_python(raw)
 

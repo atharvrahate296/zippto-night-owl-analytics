@@ -54,8 +54,8 @@ The experimental difference-in-differences on daytime orders per user is **+1.15
 
 | Claim | File |
 | :--- | :--- |
-| 29,343 night orders; −₹24.36/order; break-even 50.14 orders/store-night; city table | `economics.md` / `economics.json` (`03_economics.py`) |
-| +14.85% frequency lift; novelty decay; CM/user −₹19.52; adjusted ITT | `experiment.md` / `experiment.json` (`04_experiment.py`) |
-| Daytime DiD +1.15% (p=0.13); PSM ATT +0.002 (p=0.97) | `halo.md` / `halo.json` (`05_halo.py`) |
-| 14,210 orders weeks 17–20; backtest WAPE 3.05% (Total); 95% PI | `forecast.md` / `forecast.csv` (`06_forecast.py`) |
-| Q1–Q12 answers with SQL | `answer_table.md` (`02_questions.py` / `02_questions.sql`) |
+| 29,343 night orders; −₹24.36/order; break-even 50.14 orders/store-night; city table | `reports/economics.md` / `results/economics.json` (`nightowl/economics.py`) |
+| +14.85% frequency lift; novelty decay; CM/user −₹19.52; adjusted ITT | `reports/experiment.md` / `results/experiment.json` (`nightowl/experiment.py`) |
+| Daytime DiD +1.15% (p=0.13); PSM ATT +0.002 (p=0.97) | `reports/halo.md` / `results/halo.json` (`nightowl/halo.py`) |
+| 14,210 orders weeks 17–20; backtest WAPE 3.05% (Total); 95% PI | `reports/forecast.md` / `results/forecast.csv` (`nightowl/forecast.py`) |
+| Q1–Q12 answers with SQL | `reports/answer_table.md` (`nightowl/questions.py` / `sql/business_questions.sql`) |

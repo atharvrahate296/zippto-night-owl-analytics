@@ -1,7 +1,7 @@
--- 01_clean.sql — Zippto Night Owl: canonical cleaning (DuckDB SQL engine)
--- Run from repo root:  duckdb data_processed/zippto.duckdb -c ".read 01_clean.sql"
--- Produces table `orders_clean_sql` (Python twin: 01_clean.py -> `orders_clean_py`;
--- 01_clean.py runs both engines and asserts exact row-level parity).
+-- sql/clean_orders.sql — Zippto Night Owl: canonical cleaning (DuckDB SQL engine)
+-- Run from repo root:  duckdb data/processed/zippto.duckdb -c ".read sql/clean_orders.sql"
+-- Produces table `orders_clean_sql` (Python twin: nightowl/clean.py -> `orders_clean_py`;
+-- nightowl/clean.py runs both engines and asserts exact row-level parity).
 --
 -- Pipeline (identical order in both engines):
 --   1. parse created_at -> created_at_ist   (legacy_pos is UTC 'Z' -> +05:30; app is IST)
@@ -13,7 +13,7 @@
 
 CREATE OR REPLACE TABLE orders_clean_sql AS
 WITH raw AS (
-    SELECT * FROM read_csv('dataset/orders.csv', header = true, columns = {
+    SELECT * FROM read_csv('data/raw/orders.csv', header = true, columns = {
         'order_id': 'VARCHAR', 'customer_id': 'VARCHAR', 'store_id': 'VARCHAR', 'rider_id': 'VARCHAR',
         'city': 'VARCHAR', 'created_at': 'VARCHAR', 'source_system': 'VARCHAR', 'status': 'VARCHAR',
         'gmv': 'DOUBLE', 'discount': 'DOUBLE', 'delivery_fee': 'DOUBLE', 'promo_code': 'VARCHAR',

@@ -2,7 +2,7 @@
 
 India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Night Owl** (00:00–04:00 IST, launched 28 Sep 2026) burn cash or build habit? This repo settles it with a cleaned warehouse, exact SQL ↔ Python parity, unit economics, a 42,000-user experiment readout, and three bonus models.
 
-**Verdict in one line:** Night Owl is operational and lifts night frequency (+14.85%, p < 1e-9) but loses **₹24.36 per night order** once the fixed ₹20.6 L store-night pool is loaded — the lift is novelty (week 16 = +0.9%, p = 0.79), there is no daytime halo, and demand is flat for the next 4 weeks (14,210 orders). Recommend **Conditional-Go** (restructure footprint and pricing, gate by week 20, else sunset). See [`cfo_memo.md`](cfo_memo.md).
+**Verdict in one line:** Night Owl is operational and lifts night frequency (+14.85%, p < 1e-9) but loses **₹24.36 per night order** once the fixed ₹20.6 L store-night pool is loaded — the lift is novelty (week 16 = +0.9%, p = 0.79), there is no daytime halo, and demand is flat for the next 4 weeks (14,210 orders). Recommend **Conditional-Go** (restructure footprint and pricing, gate by week 20, else sunset). See [`reports/cfo_memo.md`](reports/cfo_memo.md).
 
 ---
 
@@ -10,17 +10,17 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 
 | What | Where | Generator |
 | :--- | :--- | :--- |
-| 12-question answer table (with SQL) | [`answer_table.md`](answer_table.md) · [`answers.json`](answers.json) | `02_questions.sql` + `02_questions.py` |
-| CFO decision memo (1 page) | [`cfo_memo.md`](cfo_memo.md) | hand-written from artifacts |
-| Public report (answer table + memo + method) | [`report.md`](report.md) | composed from artifacts |
-| Unit economics & margin waterfall / break-even | [`economics.md`](economics.md) · [`economics.json`](economics.json) | `03_economics.py` |
-| Causal experiment readout (A/A, ITT, novelty, subgroups) | [`experiment.md`](experiment.md) · [`experiment.json`](experiment.json) | `04_experiment.py` |
-| Bonus 1 — Daytime halo (DiD + PSM) | [`halo.md`](halo.md) · [`halo.json`](halo.json) | `05_halo.py` |
-| Bonus 2 — 4-week night demand forecast | [`forecast.md`](forecast.md) · [`forecast.csv`](forecast.csv) · [`forecast.json`](forecast.json) | `06_forecast.py` |
-| Bonus 3 — "Ask the Data" NL-to-SQL + gold benchmark | [`07_nl2sql.py`](07_nl2sql.py) | `07_nl2sql.py` |
-| AI judgment log | [`ai_judgment.md`](ai_judgment.md) | hand-written |
-| Live dashboard (thin Streamlit shell) | [`dashboard.py`](dashboard.py) | — |
-| Build log | [`changelog.md`](changelog.md) | — |
+| 12-question answer table (with SQL) | [`reports/answer_table.md`](reports/answer_table.md) · [`results/answers.json`](results/answers.json) | `sql/business_questions.sql` + `nightowl/questions.py` |
+| CFO decision memo (1 page) | [`reports/cfo_memo.md`](reports/cfo_memo.md) | hand-written from artifacts |
+| Public report (answer table + memo + method) | [`reports/report.md`](reports/report.md) | `nightowl/report.py` |
+| Unit economics & margin waterfall / break-even | [`reports/economics.md`](reports/economics.md) · [`results/economics.json`](results/economics.json) | `nightowl/economics.py` |
+| Causal experiment readout (A/A, ITT, novelty, subgroups) | [`reports/experiment.md`](reports/experiment.md) · [`results/experiment.json`](results/experiment.json) | `nightowl/experiment.py` |
+| Bonus 1 — Daytime halo (DiD + PSM) | [`reports/halo.md`](reports/halo.md) · [`results/halo.json`](results/halo.json) | `nightowl/halo.py` |
+| Bonus 2 — 4-week night demand forecast | [`reports/forecast.md`](reports/forecast.md) · [`results/forecast.csv`](results/forecast.csv) · [`results/forecast.json`](results/forecast.json) | `nightowl/forecast.py` |
+| Bonus 3 — "Ask the Data" NL-to-SQL + gold benchmark | [`nightowl/nl2sql.py`](nightowl/nl2sql.py) | `nightowl/nl2sql.py` |
+| AI judgment log | [`reports/ai_judgment.md`](reports/ai_judgment.md) | hand-written |
+| Live dashboard (thin Streamlit shell) | [`app/dashboard.py`](app/dashboard.py) | — |
+| Build log | [`CHANGELOG.md`](CHANGELOG.md) | — |
 
 ## Headline numbers (all since launch, weeks 9–16, unless noted)
 
@@ -42,28 +42,44 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 **Bonus models at a glance**
 
 - **Halo:** experimental DiD on daytime orders/user **+1.15% (p = 0.13, 95% CI includes 0)**; PSM ATT **+0.002 (p = 0.97)** → no daytime halo and no cannibalisation; night lift is incremental.
-- **Forecast:** 4-week total **14,210 night orders** (95% PI 13,332–15,088; −0.5% vs last 4 weeks). 4-week rolling-origin backtest mean WAPE: LightGBM 6.49%, MA14 6.54%, Ridge 6.80%, Holt-Winters 8.05%, Seasonal-naïve 8.51%; **Total series WAPE 3.05%** (MA14 selected for all 5 series, which also include Bengaluru, Mumbai, Gurugram, Hyderabad). Conformal coverage: 80% PI → 80.3%, 95% PI → 94.5%.
-- **NL-to-SQL:** schema-grounded Gemini → single read-only DuckDB SELECT, self-correcting on SQL errors, 15-question gold set (12 official + 3 adversarial), alias-aware exact-match comparator. The harness is validated with `python 07_nl2sql.py --selftest` (stub generator: 15/15 through the same sandbox, comparator and scoring path, ~80 ms/question SQL execution). **No live Gemini benchmark is included in this commit** — no API key was available, so `nl2sql.md/json` is intentionally absent rather than populated with stub numbers; run `python 07_nl2sql.py` with `GEMINI_API_KEY` to generate it.
+- **Forecast:** 4-week total **14,210 night orders** (80% PI 13,763–14,657; 95% PI 13,322–15,098; −0.49% vs last 4 weeks; by city: Bengaluru 4,895, Mumbai 4,455, Gurugram 2,584, Hyderabad 2,416). 4-week rolling-origin backtest mean WAPE: LightGBM **6.49%**, MA14 6.54%, Ridge 6.80%, Holt-Winters 8.05%, Seasonal-naïve 8.51%; Total-series WAPE **3.05%**. Per-series production model by lowest backtest WAPE: Ridge (Bengaluru), LightGBM (Mumbai, Gurugram), MA14 (Hyderabad, Total). Conformal coverage: 80% PI → 80.0%, 95% PI → 94.5%.
+- **NL-to-SQL:** schema-grounded Gemini → single read-only DuckDB SELECT, self-correcting on SQL errors, 15-question gold set (12 official + 3 adversarial), alias-aware exact-match comparator. The harness is validated with `python -m nightowl.nl2sql --selftest` (stub generator: 15/15 through the same sandbox, comparator and scoring path). **No live Gemini benchmark is included in this commit** — no API key was available, so `nl2sql.*` is intentionally absent rather than populated with stub numbers; run `python -m nightowl.nl2sql` with `GEMINI_API_KEY` to generate `reports/nl2sql.md` and `results/nl2sql.json`.
 
-## Repository layout (flat by design — every script runs from the repo root)
+## Repository layout
 
 ```text
-common.py            shared paths, constants, cost sheet, DuckDB connection
-00_profile_raw.py    re-derives every raw-data fact in context.md (340,249 rows, 3,702 dupes, 102,224 UTC, ...)
-01_clean.sql         canonical cleaning SQL (DuckDB views: orders_clean_sql, v_margin_lines, store_night_spine, dims)
-01_clean.py          independent pandas cleaning + SQL↔Python cell parity + audit + promotes canonical orders_clean
-02_questions.sql     Q1–Q12 as views q01..q12 + q12_lift
-02_questions.py      pandas twin of every question, parity gate, writes answer_table.md + answers.json
-03_economics.py      margin waterfall, hour bands, city night table, break-even sensitivity, SQL cross-check
-04_experiment.py     A/A balance, ITT with bootstrap CIs, OLS/Poisson novelty, subgroups, adjusted ITT + CUPED
-05_halo.py           experimental DiD + winsorised/log robustness + 1:1 caliper PSM
-06_forecast.py       rolling-origin backtest (5 models × 5 series), conformal PIs, 4-week forecast
-07_nl2sql.py         schema-grounded NL-to-SQL + sandbox + 15-question gold eval
-dashboard.py         thin Streamlit app (reads artifacts + read-only DuckDB queries)
-test_parity.py       pytest gate over cleaning + Q1–Q12 parity + key invariants
-cfo_memo.md / ai_judgment.md / report.md / changelog.md
-dataset/             raw immutable inputs (tracked so the repo is self-contained)
-data_processed/      generated: zippto.duckdb, orders_clean.parquet, audit JSON (gitignored; rebuilt by 01_clean.py)
+.
+├── README.md · CHANGELOG.md · requirements.txt · .gitignore
+├── context.md · questions.md · implementation_plan.md  # problem spec, verbatim questions, original plan
+├── data/
+│   ├── raw/                  # immutable inputs, tracked: orders.csv, customers.csv, stores.csv, riders.csv,
+│   │                         #   experiment_assignment.csv, cost_sheet.json, cost_rider_by_hour.csv
+│   └── processed/            # generated, gitignored: zippto.duckdb, orders_clean.parquet, audit + profile JSON
+├── sql/
+│   ├── clean_orders.sql      # canonical cleaning views (orders_clean_sql, v_margin_lines, store_night_spine, dims)
+│   └── business_questions.sql # Q1–Q12 as views q01..q12 + q12_lift
+├── nightowl/                 # analysis package (run as `python -m nightowl.<module>`)
+│   ├── config.py             # paths, constants, cost sheet loader, DuckDB connection
+│   ├── profile.py            # re-derives every raw-data fact in context.md
+│   ├── clean.py              # pandas cleaning + SQL↔Python cell parity + audit, promotes orders_clean
+│   ├── questions.py          # pandas twin of Q1–Q12, parity gate, writes reports/ + results/
+│   ├── economics.py          # margin waterfall, hour bands, city night table, break-even, SQL cross-check
+│   ├── experiment.py         # A/A balance, ITT + bootstrap, OLS/Poisson novelty, subgroups, adjusted ITT/CUPED
+│   ├── halo.py               # Bonus 1: experimental DiD + robustness + 1:1 caliper PSM
+│   ├── forecast.py           # Bonus 2: rolling-origin backtest (5 models × 5 series), conformal PIs
+│   ├── nl2sql.py             # Bonus 3: schema-grounded NL-to-SQL, read-only sandbox, 15-question gold eval
+│   ├── report.py             # composes reports/report.md from the memo + answer table
+│   └── run_pipeline.py       # runs the whole pipeline in order
+├── app/
+│   └── dashboard.py          # thin Streamlit app (reads reports/ + results/ + read-only DuckDB)
+├── tests/
+│   └── test_parity.py        # pytest gate: audit, cleaning parity, raw facts, Parquet ↔ DuckDB, Q1–Q12
+├── reports/                  # human-readable markdown (curated + generated)
+│   ├── answer_table.md · cfo_memo.md · ai_judgment.md · economics.md
+│   ├── experiment.md · halo.md · forecast.md · report.md
+└── results/                  # machine-readable outputs (JSON / CSV)
+    ├── answers.json · economics.json · experiment.json · halo.json
+    └── forecast.json · forecast.csv
 ```
 
 ## Reproduce from scratch
@@ -72,25 +88,32 @@ data_processed/      generated: zippto.duckdb, orders_clean.parquet, audit JSON 
 python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements.txt
 
-.\.venv\Scripts\python.exe 00_profile_raw.py     # raw facts vs context.md
-.\.venv\Scripts\python.exe 01_clean.py           # clean + parity + build data_processed/zippto.duckdb
-.\.venv\Scripts\python.exe 02_questions.py       # Q1–Q12 parity -> answer_table.md / answers.json
-.\.venv\Scripts\python.exe 03_economics.py       # -> economics.md / .json
-.\.venv\Scripts\python.exe 04_experiment.py      # -> experiment.md / .json   (~25 s)
-.\.venv\Scripts\python.exe 05_halo.py            # -> halo.md / .json
-.\.venv\Scripts\python.exe 06_forecast.py        # -> forecast.md / .json / .csv
-.\.venv\Scripts\python.exe test_parity.py        # or: pytest -q test_parity.py
+# Full pipeline (profile -> clean -> questions -> economics -> experiment -> halo -> forecast -> report):
+.\.venv\Scripts\python.exe -m nightowl.run_pipeline
+
+# Or run steps individually:
+.\.venv\Scripts\python.exe -m nightowl.profile       # raw facts vs context.md
+.\.venv\Scripts\python.exe -m nightowl.clean         # clean + parity -> data/processed/zippto.duckdb
+.\.venv\Scripts\python.exe -m nightowl.questions     # Q1–Q12 parity -> reports/answer_table.md, results/answers.json
+.\.venv\Scripts\python.exe -m nightowl.economics     # -> reports/economics.md, results/economics.json
+.\.venv\Scripts\python.exe -m nightowl.experiment    # -> reports/experiment.md, results/experiment.json   (~25 s)
+.\.venv\Scripts\python.exe -m nightowl.halo          # -> reports/halo.md, results/halo.json
+.\.venv\Scripts\python.exe -m nightowl.forecast      # -> reports/forecast.md, results/forecast.json/.csv
+.\.venv\Scripts\python.exe -m nightowl.report        # -> reports/report.md
+
+# Tests:
+.\.venv\Scripts\python.exe -m pytest -q tests/test_parity.py
 
 # Bonus 3 (live Gemini; needs an API key):
 $env:GEMINI_API_KEY = "..."
-.\.venv\Scripts\python.exe 07_nl2sql.py          # -> nl2sql.md / .json
-.\.venv\Scripts\python.exe 07_nl2sql.py --selftest   # validate harness with a stub generator (no key)
+.\.venv\Scripts\python.exe -m nightowl.nl2sql           # -> reports/nl2sql.md, results/nl2sql.json
+.\.venv\Scripts\python.exe -m nightowl.nl2sql --selftest  # validate harness with a stub generator (no key)
 
 # Dashboard:
-.\.venv\Scripts\streamlit.exe run dashboard.py
+.\.venv\Scripts\streamlit.exe run app/dashboard.py
 ```
 
-`01_clean.py` must run before the later scripts (it creates `zippto.duckdb`). The Streamlit app rebuilds the warehouse automatically on first run if `data_processed/zippto.duckdb` is missing.
+`nightowl.clean` must run before the later modules (it creates `data/processed/zippto.duckdb`). The Streamlit app rebuilds the warehouse automatically on first run if the database is missing; on Streamlit Community Cloud set the main file path to `app/dashboard.py`.
 
 ## Key methodology decisions (identical in both engines unless noted)
 
@@ -99,13 +122,13 @@ $env:GEMINI_API_KEY = "..."
 3. **Night store cost pool:** ₹2,300 × 16 night-enabled stores × 56 nights = **₹2,060,800**, built from a complete `store_night_spine` (896 rows), all allocated to the night window — including any zero-order store-night (city split: 4 stores × 56 nights = 224 store-nights × ₹2,300 = ₹515,200 per city).
 4. **Contribution margin:** `net_revenue = 0.22 × (gmv − discount) + delivery_fee` (refund rows negative), minus `rider_cost(hour_ist)` (₹58 night, ₹42 shoulder, ₹34 day), minus packaging ₹7, minus allocated night store cost.
 5. **Experiment:** ITT with the full 42,000 assigned-user denominator (21,098 free_delivery / 20,902 control); refunds attach to parent customers; bootstrap = 10,000 user-level resamples, seed 42; A/A imbalance is reported honestly and addressed with regression-adjusted OLS and CUPED.
-6. **Forecast:** 56 days × 5 series; origins at day 28/35/42/49; 28-day horizon; split-conformal intervals from backtest absolute residuals, bucketed by horizon week; model per series chosen by lowest backtest WAPE only (no tuning on holdout).
+6. **Forecast:** 56 days × 5 series (4 cities + Total); origins at day 28/35/42/49; 28-day horizon; split-conformal intervals from backtest absolute residuals, bucketed by horizon week; model per series chosen by lowest backtest WAPE only (no tuning on holdout).
 
-Full problem specification: [`context.md`](context.md) · verbatim questions: [`questions.md`](questions.md) · plan: [`implementation_plan.md`](implementation_plan.md).
+Full problem specification: [`context.md`](context.md) · verbatim questions: [`questions.md`](questions.md) · original plan (pre-restructure; see layout above for the as-built tree): [`implementation_plan.md`](implementation_plan.md).
 
 ## Known limitations
 
-- 56 days of history per series is short; ML ties the 14-day moving average and was configured for small-sample stability, not tuned.
+- 56 days of history per series is short; shallow LightGBM/Ridge tie the 14-day moving average and were configured for small-sample stability, not tuned on the holdout.
 - Pre-launch randomisation shows a small any-order-rate imbalance (86.8% vs 85.8%); headline frequency lift is unchanged under OLS (+14.91%) and CUPED (+14.86%).
 - PSM is observational and reported only as a contrast to the experiment.
 - NL-to-SQL accuracy depends on the model and the business glossary; the 15-question gold set is small and adversarial cases were authored by us.

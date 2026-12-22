@@ -1,5 +1,7 @@
 # Zippto Night Owl — Implementation Plan
 
+> **Note (22 Dec 2026):** this is the original working plan; the as-built repository uses a tidier layout (see the tree in `README.md`). The original plan's `sql/`, `tests/`, `reports/` and `app/dashboard.py` concepts were kept; scripts now live in the `nightowl/` package and run as `python -m nightowl.<module>`.
+
 > **Design Philosophy:** Prioritize **analytical correctness, model accuracy, statistical rigor, and reproducible benchmarks** over UI polish. Use a single-source-of-truth **DuckDB + Parquet** analytical layer so SQL queries (for M3 & GitHub repo) and Python models (for M4 & Bonus) produce 100% identical numbers. Keep the dashboard/UI as a lightweight, functional Streamlit presentation layer.
 
 ---

@@ -1,25 +1,30 @@
-"""test_parity.py — pytest gate: SQL ≡ Python parity for cleaning and Q1–Q12, plus key invariants.
+"""tests/test_parity.py — pytest gate: SQL ≡ Python parity for cleaning and Q1–Q12, plus key invariants.
 
-Run:  .venv\\Scripts\\python.exe test_parity.py     (or: pytest -q test_parity.py)
-Requires data_processed/zippto.duckdb (run 01_clean.py first).
+Run from the repo root:  .venv\\Scripts\\python.exe -m pytest -q tests/test_parity.py
+Requires data/processed/zippto.duckdb (run `python -m nightowl.clean` first).
 """
 from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import duckdb
 import pandas as pd
 import pytest
 
-from common import AUDIT_JSON, DUCKDB_PATH, EXPECTED_RAW, ORDERS_PARQUET, ROOT
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from nightowl.config import AUDIT_JSON, DUCKDB_PATH, EXPECTED_RAW, ORDERS_PARQUET, RAW_DIR
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 @pytest.fixture(scope="module")
 def con():
-    assert DUCKDB_PATH.exists(), "run 01_clean.py first"
+    assert DUCKDB_PATH.exists(), "run `python -m nightowl.clean` first"
     c = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     yield c
     c.close()
@@ -49,7 +54,7 @@ def test_raw_facts_hold(con):
     raw = con.execute(
         f"SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE source_system = 'legacy_pos') AS utc, "
         f"COUNT(*) - COUNT(DISTINCT order_id) AS dupes "
-        f"FROM read_csv('{(ROOT / 'dataset' / 'orders.csv').as_posix()}')"
+        f"FROM read_csv('{(RAW_DIR / 'orders.csv').as_posix()}')"
     ).fetchone()
     assert raw[0] == EXPECTED_RAW["raw_rows"]
     assert raw[1] == EXPECTED_RAW["utc_stamped_rows"]
@@ -68,7 +73,7 @@ def test_parquet_matches_duckdb():
 
 
 def test_q1_q12_parity_answers_match(con):
-    ans = json.loads((ROOT / "answers.json").read_text(encoding="utf-8"))
+    ans = json.loads((ROOT / "results/answers.json").read_text(encoding="utf-8"))
     assert ans["parity_all_pass"] is True
     for i in range(1, 13):
         q = ans["answers"][f"q{i:02d}"]

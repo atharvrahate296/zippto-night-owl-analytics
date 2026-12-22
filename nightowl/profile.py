@@ -1,7 +1,7 @@
-"""00_profile_raw.py — raw-data profiler: verifies every data fact documented in context.md.
+"""nightowl/profile.py — raw-data profiler: verifies every data fact documented in context.md.
 
-Run:    .venv\\Scripts\\python.exe 00_profile_raw.py
-Writes: data_processed/raw_profile.json  and prints a readable summary.
+Run:    .venv\\Scripts\\python.exe -m nightowl.profile
+Writes: data/processed/raw_profile.json  and prints a readable summary.
 """
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ import json
 
 import pandas as pd
 
-from common import DATASET, EXPECTED_RAW, PROCESSED
+from .config import EXPECTED_RAW, PROCESSED, RAW_DIR
 
 
 def profile() -> dict:
-    orders = pd.read_csv(DATASET / "orders.csv", dtype={"created_at": "str"})
-    customers = pd.read_csv(DATASET / "customers.csv")
-    stores = pd.read_csv(DATASET / "stores.csv")
-    exp = pd.read_csv(DATASET / "experiment_assignment.csv")
+    orders = pd.read_csv(RAW_DIR / "orders.csv", dtype={"created_at": "str"})
+    customers = pd.read_csv(RAW_DIR / "customers.csv")
+    stores = pd.read_csv(RAW_DIR / "stores.csv")
+    exp = pd.read_csv(RAW_DIR / "experiment_assignment.csv")
 
     p: dict = {"orders": {}, "dims": {}}
     o = p["orders"]
@@ -137,7 +137,7 @@ def profile() -> dict:
     d["night_enabled_stores"] = int(len(stores_night))
     d["stores_per_city"] = stores.groupby("city").size().to_dict()
     d["night_enabled_per_city"] = stores_night.groupby("city").size().to_dict()
-    d["riders_rows"] = int(len(pd.read_csv(DATASET / "riders.csv")))
+    d["riders_rows"] = int(len(pd.read_csv(RAW_DIR / "riders.csv")))
     d["order_store_ids_in_stores"] = bool(
         set(orders["store_id"].unique()) <= set(stores["store_id"])
     )
@@ -167,7 +167,7 @@ def profile() -> dict:
 
 def main() -> None:
     p = profile()
-    PROCESSED.mkdir(exist_ok=True)
+    PROCESSED.mkdir(parents=True, exist_ok=True)
     out = PROCESSED / "raw_profile.json"
     out.write_text(json.dumps(p, indent=2, default=str))
 

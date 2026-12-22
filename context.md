@@ -28,7 +28,7 @@
 ---
 
 ## 3. Dataset Inventory & Verified Schema
-All files live in `dataset/`:
+All files live in `data/raw/`:
 
 | File | Rows | Key Columns & Verified Observations |
 | :--- | :--- | :--- |

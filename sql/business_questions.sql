@@ -1,22 +1,22 @@
--- 02_questions.sql — Zippto Night Owl: the 12 business questions (DuckDB SQL engine)
--- Run from repo root:  duckdb data_processed/zippto.duckdb -c ".read 02_questions.sql"
+-- sql/business_questions.sql — Zippto Night Owl: the 12 business questions (DuckDB SQL engine)
+-- Run from repo root:  duckdb data/processed/zippto.duckdb -c ".read sql/business_questions.sql"
 -- Then: SELECT * FROM q01; ... SELECT * FROM q12;
 --
--- Requires canonical `orders_clean` + dim views (created by 01_clean.py).
+-- Requires canonical `orders_clean` + dim views (created by nightowl/clean.py).
 -- Views created: cost_sheet, v_margin_lines, night_calendar, store_night_spine,
 --                store_night_activity, q01 .. q12, q12_lift
 -- Conventions:
 --   * "delivered orders"  = orders_clean WHERE status='DELIVERED' (deduped, non-test, IST)
 --   * "since launch"      = is_since_launch (effective_ts_ist >= 2026-09-28 00:00 IST)
 --   * refunds (-R rows) inherit the parent order's time -> is_night / is_since_launch
---   * margin constants come from dataset/cost_sheet.json + dataset/cost_rider_by_hour.csv
+--   * margin constants come from data/raw/cost_sheet.json + data/raw/cost_rider_by_hour.csv
 --     (cost_sheet via read_json_auto below so numbers are never hard-coded)
 
 -- ---------------------------------------------------------------------------
 -- Reference / helper views
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW cost_sheet AS
-SELECT * FROM read_json_auto('dataset/cost_sheet.json');
+SELECT * FROM read_json_auto('data/raw/cost_sheet.json');
 
 -- 16 night-enabled stores x 56 nights (2026-09-28 .. 2026-11-22) = 896 store-nights,
 -- including store-nights with zero orders (fixed cost still incurred).
@@ -243,7 +243,7 @@ ORDER BY 1;
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q10 AS
 SELECT COUNT(*) - COUNT(DISTINCT order_id) AS duplicate_order_rows_removed
-FROM read_csv('dataset/orders.csv', header = true, columns = {
+FROM read_csv('data/raw/orders.csv', header = true, columns = {
     'order_id': 'VARCHAR', 'customer_id': 'VARCHAR', 'store_id': 'VARCHAR', 'rider_id': 'VARCHAR',
     'city': 'VARCHAR', 'created_at': 'VARCHAR', 'source_system': 'VARCHAR', 'status': 'VARCHAR',
     'gmv': 'DOUBLE', 'discount': 'DOUBLE', 'delivery_fee': 'DOUBLE', 'promo_code': 'VARCHAR',
@@ -255,7 +255,7 @@ FROM read_csv('dataset/orders.csv', header = true, columns = {
 -- ---------------------------------------------------------------------------
 CREATE OR REPLACE VIEW q11 AS
 SELECT COUNT(*) AS utc_stamped_raw_rows
-FROM read_csv('dataset/orders.csv', header = true, columns = {
+FROM read_csv('data/raw/orders.csv', header = true, columns = {
     'order_id': 'VARCHAR', 'customer_id': 'VARCHAR', 'store_id': 'VARCHAR', 'rider_id': 'VARCHAR',
     'city': 'VARCHAR', 'created_at': 'VARCHAR', 'source_system': 'VARCHAR', 'status': 'VARCHAR',
     'gmv': 'DOUBLE', 'discount': 'DOUBLE', 'delivery_fee': 'DOUBLE', 'promo_code': 'VARCHAR',
