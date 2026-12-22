@@ -30,4 +30,5 @@ All work was built in a single working session on **22 December 2026** (deadline
 - `dashboard.py`: thin Streamlit app with city/week/day-part/experiment filters, the 12 answers, margin, experiment + novelty, halo, forecast with intervals, and an "Ask the Data" tab that uses live Gemini when a key is configured and falls back to reference SQL otherwise. Rebuilds the DuckDB warehouse on first run if absent.
 - `test_parity.py`: pytest gate covering audit checks, cleaning parity, raw facts, Parquet ↔ DuckDB parity, Q1–Q12 parity + spot-checked headline cells, and the 896-row ₹2,060,800 store-night pool.
 - `README.md`: deliverable map, headline numbers, layout, reproduce steps, methodology decisions, limitations.
-- Fixed cosmetic column-name lookups in `00_profile_raw.py` check labels.
+- Fixed the `00_profile_raw.py` reconciliation lookup so all 13 raw-fact checks resolve and print `ALL CHECKS PASS: True` (previously `app_rows` and the three status checks read the wrong nested keys and reported `None`).
+- Pushed to GitHub (`origin/main`). At the user's direction the live Gemini NL-to-SQL run was skipped (no API key available); the harness is validated with `--selftest` and no `nl2sql.*` result files are shipped, so no stub numbers can be mistaken for model results.

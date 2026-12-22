@@ -17,7 +17,7 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 | Causal experiment readout (A/A, ITT, novelty, subgroups) | [`experiment.md`](experiment.md) · [`experiment.json`](experiment.json) | `04_experiment.py` |
 | Bonus 1 — Daytime halo (DiD + PSM) | [`halo.md`](halo.md) · [`halo.json`](halo.json) | `05_halo.py` |
 | Bonus 2 — 4-week night demand forecast | [`forecast.md`](forecast.md) · [`forecast.csv`](forecast.csv) · [`forecast.json`](forecast.json) | `06_forecast.py` |
-| Bonus 3 — "Ask the Data" NL-to-SQL + gold benchmark | [`nl2sql.md`](nl2sql.md) · [`nl2sql.json`](nl2sql.json) | `07_nl2sql.py` |
+| Bonus 3 — "Ask the Data" NL-to-SQL + gold benchmark | [`07_nl2sql.py`](07_nl2sql.py) | `07_nl2sql.py` |
 | AI judgment log | [`ai_judgment.md`](ai_judgment.md) | hand-written |
 | Live dashboard (thin Streamlit shell) | [`dashboard.py`](dashboard.py) | — |
 | Build log | [`changelog.md`](changelog.md) | — |
@@ -43,7 +43,7 @@ India AI Open · Round 2 (Data Analyst — Build). Did Zippto's late-night **Nig
 
 - **Halo:** experimental DiD on daytime orders/user **+1.15% (p = 0.13, 95% CI includes 0)**; PSM ATT **+0.002 (p = 0.97)** → no daytime halo and no cannibalisation; night lift is incremental.
 - **Forecast:** 4-week total **14,210 night orders** (95% PI 13,332–15,088; −0.5% vs last 4 weeks). 4-week rolling-origin backtest mean WAPE: LightGBM 6.49%, MA14 6.54%, Ridge 6.80%, Holt-Winters 8.05%, Seasonal-naïve 8.51%; **Total series WAPE 3.05%** (MA14 selected for all 5 series, which also include Bengaluru, Mumbai, Gurugram, Hyderabad). Conformal coverage: 80% PI → 80.3%, 95% PI → 94.5%.
-- **NL-to-SQL:** schema-grounded Gemini → single read-only DuckDB SELECT, self-correcting on SQL errors, 15-question gold set (12 official + 3 adversarial), alias-aware exact-match comparator. Run `python 07_nl2sql.py` with `GEMINI_API_KEY` to regenerate `nl2sql.md/json`.
+- **NL-to-SQL:** schema-grounded Gemini → single read-only DuckDB SELECT, self-correcting on SQL errors, 15-question gold set (12 official + 3 adversarial), alias-aware exact-match comparator. The harness is validated with `python 07_nl2sql.py --selftest` (stub generator: 15/15 through the same sandbox, comparator and scoring path, ~80 ms/question SQL execution). **No live Gemini benchmark is included in this commit** — no API key was available, so `nl2sql.md/json` is intentionally absent rather than populated with stub numbers; run `python 07_nl2sql.py` with `GEMINI_API_KEY` to generate it.
 
 ## Repository layout (flat by design — every script runs from the repo root)
 
