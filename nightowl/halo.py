@@ -16,6 +16,7 @@ from scipy import stats
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
+from . import cli
 from .config import ORDERS_PARQUET, RAW_DIR, REPORTS, RESULTS
 
 SEED = 42
@@ -120,10 +121,11 @@ def main() -> None:
     c_pre = d.loc[d["is_treat"] == 0, "pre_day_orders"].to_numpy(float)
     c_post = d.loc[d["is_treat"] == 0, "post_day_orders"].to_numpy(float)
     boot = np.empty(B)
-    for i in range(B):
-        ti = rng.integers(0, len(t_pre), len(t_pre))
-        ci_ = rng.integers(0, len(c_pre), len(c_pre))
-        boot[i] = ((t_post[ti].mean() - t_pre[ti].mean()) - (c_post[ci_].mean() - c_pre[ci_].mean()))
+    with cli.spinner("Bootstrapping daytime DiD (5,000 user-level resamples)..."):
+        for i in range(B):
+            ti = rng.integers(0, len(t_pre), len(t_pre))
+            ci_ = rng.integers(0, len(c_pre), len(c_pre))
+            boot[i] = ((t_post[ti].mean() - t_pre[ti].mean()) - (c_post[ci_].mean() - c_pre[ci_].mean()))
     boot_ci = [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
 
     # GMV DiD is tail-sensitive: winsorise, log1p, and drop top-100 users
@@ -373,20 +375,65 @@ def main() -> None:
            "Practical lesson: never read a night-user vs non-user comparison as a halo.", ""]
     (REPORTS / "halo.md").write_text("\n".join(md), encoding="utf-8")
 
-    print("=== A. EXPERIMENTAL DiD (n=42,000; pre weeks 1-8 vs post weeks 9-16) ===")
+    did_rows = []
     for r in (did_day_orders, did_day_gmv, did_any, did_all):
         c = r["cells"]
-        print(f"  {r['label']:<44} treat {c['treat_pre']:.4f}->{c['treat_post']:.4f}  control {c['control_pre']:.4f}->{c['control_post']:.4f}  "
-              f"DiD {r['did_coef']:+.4f} (SE {r['did_se_cluster']:.4f}, p={r['did_p']:.4f}, rel {r['did_pp_relative']:+.2f}%)")
-    print(f"  bootstrap CI on day orders DiD: [{boot_ci[0]:+.4f}, {boot_ci[1]:+.4f}]")
-    print("\n=== B. PSM (observational) ===")
-    print(f"  population={len(ps):,}  adopters={int(ps['adopter'].sum()):,}  AUC={auc:.3f}  matched pairs={att['n_pairs']:,}")
-    print(f"  naive diff day orders/user = {naive_att:+.3f};  matched ATT = {att['att_post_day_orders']:+.3f} "
-          f"(CI [{att['att_ci95'][0]:+.3f}, {att['att_ci95'][1]:+.3f}], p={att['p']:.4f})")
-    print("  balance (SMD before -> after):")
-    for b in balance:
-        print(f"    {b['covariate']:<24} {b['smd_before']:+.3f} -> {b['smd_after']:+.3f}")
-    print("\nwritten -> results/halo.json, reports/halo.md")
+        did_rows.append([
+            r["label"], f"{c['treat_pre']:.4f}", f"{c['control_pre']:.4f}",
+            f"{c['treat_post']:.4f}", f"{c['control_post']:.4f}", f"{r['did_coef']:+.4f}",
+            f"{r['did_se_cluster']:.4f}", f"{r['did_p']:.4f}",
+            f"[{r['did_ci95'][0]:+.4f}, {r['did_ci95'][1]:+.4f}]", f"{r['did_pp_relative']:+.2f}%",
+        ])
+    cli.table(
+        f"A. Experimental DiD — n=42,000 assigned users, pre weeks 1–8 vs post weeks 9–16 "
+        f"(bootstrap CI on day orders: [{boot_ci[0]:+.4f}, {boot_ci[1]:+.4f}])",
+        ["Outcome", "Treat pre", "Control pre", "Treat post", "Control post", "DiD (T×Post)", "SE cluster",
+         "p", "95% CI", "DiD % of control post"],
+        did_rows,
+        aligns={c: "right" for c in ("Treat pre", "Control pre", "Treat post", "Control post",
+                                     "DiD (T×Post)", "SE cluster", "p", "DiD % of control post")},
+        footnote="No economically meaningful daytime halo; the nominal GMV effect is tail-driven "
+                 f"(winsorised q99 +₹{rob['winsorised_q99_did_gmv_inr']:.2f}, drop-top-100 +₹{rob['drop_top100_users_did_gmv_inr']:.2f}, "
+                 f"log1p {rob['log1p_did']:+.4f}).",
+    )
+
+    psm_rows = [
+        ("Population", f"{int(ps.shape[0]):,} pre-launch active customers "
+                       f"({int(ps['adopter'].sum()):,} adopters / {int((1-ps['adopter']).sum()):,} non-adopters)"),
+        ("Propensity model AUC", f"{auc:.3f}"),
+        ("Matching", f"1:1 nearest neighbour, no replacement, caliper 0.2·SD(logit) = {caliper:.3f}"),
+        ("Matched pairs", f"{att['n_pairs']:,} ({att['n_treat_unmatched']:,} adopters unmatched)"),
+        ("Treated post day orders/user", f"{att['treated_mean_post_day_orders']:.3f}"),
+        ("Matched control post day orders/user", f"{att['control_mean_post_day_orders']:.3f}"),
+        ("Matched ATT (day orders/user)", f"{att['att_post_day_orders']:+.3f}  "
+                                          f"95% CI [{att['att_ci95'][0]:+.3f}, {att['att_ci95'][1]:+.3f}], "
+                                          f"paired t={att['paired_t']:.2f}, p={att['p']:.4f}"),
+        ("Matched ATT — daytime GMV/user (INR)", f"{att['att_post_day_gmv']:+.2f}"),
+        ("Naive unmatched difference", f"{naive_att:+.3f}  (~{att['selection_bias_ratio']:.1f}x matched ATT; selection)"),
+        ("Matched adopters post night orders/user", f"{att['matched_treat_post_night_orders']:.3f} vs "
+                                                    f"{att['matched_control_post_night_orders']:.3f} matched controls"),
+    ]
+    cli.kv_table("B. Observational Contrast — Night Adopters vs Non-Adopters (PSM)", psm_rows)
+    cli.df_table(
+        "B. Covariate Balance (|SMD| < 0.1 is balanced)",
+        pd.DataFrame(balance),
+        columns=["covariate", "smd_before", "smd_after", "mean_treat_after", "mean_control_after"],
+        formats={"smd_before": lambda v: f"{v:+.3f}", "smd_after": lambda v: f"{v:+.3f}",
+                 "mean_treat_after": lambda v: f"{v:.3f}", "mean_control_after": lambda v: f"{v:.3f}"},
+    )
+
+    no_halo = did_day_orders["did_p"] > 0.05 and att["p"] > 0.05
+    cli.verdict_panel(
+        "Bonus 1 — Daytime Halo & Cannibalisation",
+        "NO DAYTIME HALO — NO CANNIBALISATION" if no_halo else "CHECK DAYTIME HALO EVIDENCE",
+        [f"Experimental DiD daytime orders: {did_day_orders['did_pp_relative']:+.2f}% "
+         f"(p={did_day_orders['did_p']:.3f}, 95% CI [{did_day_orders['did_ci95'][0]:+.4f}, {did_day_orders['did_ci95'][1]:+.4f}])",
+         f"Daytime GMV DiD +₹{did_day_gmv['did_coef']:.2f} (p={did_day_gmv['did_p']:.3f}) is tail-driven and not robust",
+         f"PSM ATT day orders/user: {att['att_post_day_orders']:+.3f} (p={att['p']:.3f}); night lift is incremental",
+         "Outputs: results/halo.json, reports/halo.md"],
+        ok=no_halo,
+    )
+    cli.written("results/halo.json", "reports/halo.md")
 
 
 if __name__ == "__main__":

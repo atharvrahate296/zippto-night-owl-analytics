@@ -2,6 +2,39 @@
 
 All notable changes to this project are documented here by date.
 
+## 2026-12-25
+
+### Added
+- Added `.env.example` documenting `GEMINI_API_KEY`, `GOOGLE_API_KEY` and `GEMINI_MODEL`.
+- Added dashboard sidebar **Settings** with a session-only Gemini API key override and server-default fallback.
+- Added stdlib `.env` loading in `nightowl/config.py` and API-key source helpers in `nightowl/dashboard_ui.py`.
+- Added a three-test categorized priority suite in `tests/test_project.py`.
+
+### Updated
+- Updated dashboard Ask-the-Data to fall back to offline reference SQL for gold-set questions when live Gemini fails (for example 503 high-demand errors).
+- Updated `README.md` to a concise, current project summary with setup, dashboard key settings and verification steps.
+- Updated `docs/METHODOLOGY.md`, `context.md` and `.github/workflows/ci.yml` for the three-test suite and Gemini key configuration.
+- Updated dashboard Ask-the-Data captions and live-generator model override to use the resolved session/server key.
+
+### Removed
+- Removed legacy individual test files in favor of the three categorized priority tests.
+
+## 2026-12-24
+
+- Added rich terminal output helpers (`nightowl/cli.py`) with plain ASCII fallback across module CLIs and pipeline steps.
+- Added static chart generator (`nightowl/visuals.py`) rendering six 300-DPI PNGs into `figures/`, plus a pipeline `visuals` step.
+- Added CFO footprint and pricing what-if simulator (`nightowl/simulator.py`) with quick presets.
+- Added read-only DuckDB filter queries for the dashboard (`nightowl/dashboard_queries.py`).
+- Added dashboard live KPIs, weekly charts, city trends, city novelty slices, forecast series sync, what-if lab, quick-pick questions, auto-chart preview and CSV download (`app/dashboard.py`).
+- Added tests for charts, simulator math and dashboard queries (`tests/test_visuals.py`, `tests/test_simulator.py`, `tests/test_dashboard_queries.py`).
+- Added light-mode Streamlit theme (`.streamlit/config.toml`) and pure presentation helpers (`nightowl/dashboard_ui.py`).
+- Added live repeat-rate, variable-margin and hour-band filters, plus a Q1–Q12 answer/SQL browser in `app/dashboard.py` (`tests/test_dashboard_ui.py`, `tests/test_dashboard_app.py`).
+- Updated dashboard queries with four hour bands, filtered KPIs, repeat rate and daily city orders (`nightowl/dashboard_queries.py`).
+- Updated dashboard layout and copy for concise light-mode cards, help tooltips, expandable tables and immediate offline quick picks.
+- Updated `nightowl/run_pipeline.py` with step banners, timings, `--plain`/`--quiet` flags and a final summary table.
+- Updated `README.md`, `context.md`, `docs/METHODOLOGY.md` and `.github/workflows/ci.yml` for visuals, simulator, dashboard, test counts and the expanded test suite.
+- Updated `pyproject.toml`, `requirements.txt` and `uv.lock` to add `rich`.
+
 ## 2026-12-23
 
 - Added a reports-folder contract to `tests/test_docs.py`: only the scoped Markdown deliverables are allowed (answer table, CFO memo, AI judgment, public report, economics, experiment, halo, forecast; optional live `nl2sql.md`).

@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from . import cli
 from .config import ORDERS_PARQUET, RAW_DIR, REPORTS, RESULTS, load_costs
 
 Z95 = 1.959963984540054
@@ -187,17 +188,18 @@ def main() -> None:
     rng = np.random.default_rng(SEED)
     arr = {k: (gt[k].to_numpy(float), gc[k].to_numpy(float)) for k in ("n", "g", "nr", "rc", "pc", "conv", "cm_user")}
     boot = {k: np.empty((B, 2)) for k in ("freq", "conv", "aov", "cm_order", "cm_user")}
-    for s in range(0, B, CHUNK):
-        e = min(s + CHUNK, B)
-        wt = boot_weights(rng, N_t, e - s)
-        wc = boot_weights(rng, N_c, e - s)
-        for j, w in ((0, wt), (1, wc)):
-            n_ = w @ arr["n"][j]
-            boot["freq"][s:e, j] = n_ / w.sum(axis=1)
-            boot["conv"][s:e, j] = (w @ arr["conv"][j]) / w.sum(axis=1)
-            boot["aov"][s:e, j] = (w @ arr["g"][j]) / n_
-            boot["cm_order"][s:e, j] = ((w @ arr["nr"][j] - w @ arr["rc"][j] - w @ arr["pc"][j]) / n_) - store_alloc_per_order
-            boot["cm_user"][s:e, j] = (w @ arr["cm_user"][j]) / w.sum(axis=1)
+    with cli.spinner("Bootstrapping ITT effects (10,000 user-level resamples)..."):
+        for s in range(0, B, CHUNK):
+            e = min(s + CHUNK, B)
+            wt = boot_weights(rng, N_t, e - s)
+            wc = boot_weights(rng, N_c, e - s)
+            for j, w in ((0, wt), (1, wc)):
+                n_ = w @ arr["n"][j]
+                boot["freq"][s:e, j] = n_ / w.sum(axis=1)
+                boot["conv"][s:e, j] = (w @ arr["conv"][j]) / w.sum(axis=1)
+                boot["aov"][s:e, j] = (w @ arr["g"][j]) / n_
+                boot["cm_order"][s:e, j] = ((w @ arr["nr"][j] - w @ arr["rc"][j] - w @ arr["pc"][j]) / n_) - store_alloc_per_order
+                boot["cm_user"][s:e, j] = (w @ arr["cm_user"][j]) / w.sum(axis=1)
 
     def ci(a, b):
         d = a - b
@@ -441,35 +443,119 @@ def main() -> None:
            "shrinks week over week — i.e. a novelty effect that decays after the early weeks.", ""]
     (REPORTS / "experiment.md").write_text("\n".join(md), encoding="utf-8")
 
-    print("=== 1. A/A BALANCE (pre-launch weeks 1-8) ===")
-    for r in aa:
-        print(f"  {'PASS' if r['pass_p_gt_0.05'] else 'FAIL'}  {r['covariate']:<36} {r['test']:<18} stat={r['stat']:8.3f}  p={r['p']:.4f}")
-    print(f"  A/A balance overall: {'PASS' if out['aa_balance']['pass'] else 'FAIL'}")
+    aa_df = pd.DataFrame([
+        {"covariate": r["covariate"], "test": r["test"], "stat": r["stat"], "p": r["p"],
+         "mean_treat": r["mean_treat"], "mean_control": r["mean_control"],
+         "status": "PASS" if r["pass_p_gt_0.05"] else "FAIL"}
+        for r in aa
+    ])
+    cli.df_table(
+        "1. A/A Balance — Pre-Launch Weeks 1–8",
+        aa_df, columns=["covariate", "test", "stat", "p", "mean_treat", "mean_control", "status"],
+        formats={"stat": lambda v: f"{v:.3f}", "p": lambda v: f"{v:.4f}",
+                 "mean_treat": lambda v: f"{v:,.3f}", "mean_control": lambda v: f"{v:,.3f}"},
+        aligns={"status": "center"}, highlight_negative=False,
+        footnote="Overall A/A balance: " + ("PASS" if out["aa_balance"]["pass"] else
+                  "MIXED — see failed rows; adjusted OLS/CUPED robustness reported below"),
+    )
 
-    print("\n=== 2. ITT EFFECTS (weeks 9-16, night) ===")
-    print(f"  Conversion : treat {conv['treat_pct']:.2f}%  control {conv['control_pct']:.2f}%  diff {conv['diff']*100:+.2f}pp  lift {conv['lift_pct']:+.2f}%  "
-          f"bootCI[{conv['lift_ci95_bootstrap_pct'][0]:+.2f}%, {conv['lift_ci95_bootstrap_pct'][1]:+.2f}%]  z={conv['z']:.2f} p={conv['p']:.2e}")
-    print(f"  Frequency  : treat {freq['treat_mean']:.4f}  control {freq['control_mean']:.4f}  lift {freq['lift_pct']:+.2f}%  "
-          f"bootCI[{freq['lift_ci95_bootstrap_pct'][0]:+.2f}%, {freq['lift_ci95_bootstrap_pct'][1]:+.2f}%]  Welch p={freq['welch']['p']:.2e}  MW p={freq['mannwhitney']['p']:.2e}")
-    print(f"  AOV        : treat {aov['treat_mean']:.2f}  control {aov['control_mean']:.2f}  diff {aov['treat_mean']-aov['control_mean']:+.2f}  Welch p={aov['welch']['p']:.4f}")
-    print(f"  CM/order   : treat {cmo['treat_mean']:.2f}  control {cmo['control_mean']:.2f}  diff {cmo['diff']:+.2f}  bootCI[{cmo['diff_ci95_bootstrap'][0]:+.2f}, {cmo['diff_ci95_bootstrap'][1]:+.2f}]  Welch p={cmo['welch']['p']:.4f}")
-    print(f"  CM/user    : treat {cmu['treat_mean']:.2f}  control {cmu['control_mean']:.2f}  diff {cmu['diff']:+.2f}  Welch p={cmu['welch']['p']:.4f}")
-    print(f"  ADJUSTED   : OLS treat coef {adjc['treat_coef']:+.4f} [{adjc['ci95'][0]:+.4f}, {adjc['ci95'][1]:+.4f}] p={adjc['p']:.2e} "
-          f"({adjc['treat_effect_lift_pct']:+.2f}%) | CUPED {cup['treat_effect']:+.4f} p={cup['p']:.2e} ({cup['lift_pct']:+.2f}%)")
+    itt_rows = [
+        ["Conversion (% users with ≥1 night order)", f"{conv['treat_pct']:.2f}%", f"{conv['control_pct']:.2f}%",
+         f"{conv['diff']*100:+.2f} pp", f"[{conv['diff_ci95_bootstrap_pp'][0]:+.2f}, {conv['diff_ci95_bootstrap_pp'][1]:+.2f}]",
+         f"{conv['lift_pct']:+.2f}%", f"[{conv['lift_ci95_bootstrap_pct'][0]:+.2f}%, {conv['lift_ci95_bootstrap_pct'][1]:+.2f}%]",
+         f"2-prop z={conv['z']:.2f} (p={conv['p']:.2e})"],
+        ["Frequency (night orders / assigned user)", f"{freq['treat_mean']:.4f}", f"{freq['control_mean']:.4f}",
+         f"{freq['treat_mean']-freq['control_mean']:+.4f}",
+         f"[{freq['diff_ci95_bootstrap'][0]:+.4f}, {freq['diff_ci95_bootstrap'][1]:+.4f}]",
+         f"{freq['lift_pct']:+.2f}%", f"[{freq['lift_ci95_bootstrap_pct'][0]:+.2f}%, {freq['lift_ci95_bootstrap_pct'][1]:+.2f}%]",
+         f"Welch t={freq['welch']['t']:.2f} (p={freq['welch']['p']:.2e}); MW p={freq['mannwhitney']['p']:.2e}"],
+        ["AOV — night orders (INR)", f"₹{aov['treat_mean']:,.2f}", f"₹{aov['control_mean']:,.2f}",
+         f"{aov['treat_mean']-aov['control_mean']:+.2f}", f"[{aov['diff_ci95_bootstrap'][0]:+.2f}, {aov['diff_ci95_bootstrap'][1]:+.2f}]",
+         f"{aov['lift_pct']:+.2f}%", f"[{aov['lift_ci95_bootstrap_pct'][0]:+.2f}%, {aov['lift_ci95_bootstrap_pct'][1]:+.2f}%]",
+         f"Welch t={aov['welch']['t']:.2f} (p={aov['welch']['p']:.3f})"],
+        ["CM per night order (INR)", f"₹{cmo['treat_mean']:,.2f}", f"₹{cmo['control_mean']:,.2f}",
+         f"{cmo['diff']:+.2f}", f"[{cmo['diff_ci95_bootstrap'][0]:+.2f}, {cmo['diff_ci95_bootstrap'][1]:+.2f}]",
+         "—", "—", f"Welch t={cmo['welch']['t']:.2f} (p={cmo['welch']['p']:.3f})"],
+        ["CM per assigned user (INR)", f"₹{cmu['treat_mean']:,.2f}", f"₹{cmu['control_mean']:,.2f}",
+         f"{cmu['diff']:+.2f}", f"[{cmu['diff_ci95_bootstrap'][0]:+.2f}, {cmu['diff_ci95_bootstrap'][1]:+.2f}]",
+         "n/m (negative base)" if cmu["control_mean"] < 0 else f"{cmu['lift_pct']:+.2f}%", "—",
+         f"Welch t={cmu['welch']['t']:.2f} (p={cmu['welch']['p']:.3f})"],
+    ]
+    cli.table(
+        "2. Primary ITT Effects — Night Window, Weeks 9–16",
+        ["Metric", "free_delivery", "control", "Diff", "95% CI (diff)", "Lift %", "95% CI (lift)", "Test (p)"],
+        itt_rows,
+        aligns={"free_delivery": "right", "control": "right", "Diff": "right", "Lift %": "right"},
+        footnote=f"ITT denominator = all 42,000 assigned users; fixed store pool allocated ₹{store_alloc_per_order:.2f}/night order.",
+    )
 
-    print("\n=== 3. SUBGROUPS (frequency lift) ===")
-    for sl in ("city", "tenure"):
-        for r in out["subgroups"][sl]:
-            print(f"  {sl:<6} {r['subgroup']:<14} freq {r['freq_treat']:.4f} vs {r['freq_control']:.4f}  lift {r['lift_pct']:+.2f}% "
-                  f"[{r['lift_ci95_low_pct']:+.2f}, {r['lift_ci95_high_pct']:+.2f}]  p={r['welch_p']:.2e}")
+    adj_rows = [
+        ["Raw difference in means", f"{freq['treat_mean']-freq['control_mean']:+.4f}",
+         f"[{freq['diff_ci95_bootstrap'][0]:+.4f}, {freq['diff_ci95_bootstrap'][1]:+.4f}]",
+         f"{freq['welch']['p']:.2e}", f"{freq['lift_pct']:+.2f}%"],
+        ["OLS adjusted (pre-orders, pre-any, tenure, city; HC1)", f"{adjc['treat_coef']:+.4f}",
+         f"[{adjc['ci95'][0]:+.4f}, {adjc['ci95'][1]:+.4f}]", f"{adjc['p']:.2e}",
+         f"{adjc['treat_effect_lift_pct']:+.2f}%"],
+        [f"CUPED (theta={cup['theta_pre_orders']:.4f} on pre-launch orders)", f"{cup['treat_effect']:+.4f}",
+         f"[{cup['ci95'][0]:+.4f}, {cup['ci95'][1]:+.4f}]", f"{cup['p']:.2e}", f"{cup['lift_pct']:+.2f}%"],
+    ]
+    cli.table("2b. Robustness — Covariate-Adjusted ITT & CUPED (frequency)",
+              ["Estimator", "Treat effect (orders/user)", "95% CI", "p", "As % of control mean"],
+              adj_rows, aligns={"Treat effect (orders/user)": "right", "p": "right", "As % of control mean": "right"})
 
-    print("\n=== 4. NOVELTY DECAY ===")
-    for w in weekly:
-        print(f"  week {w['week']:>2}: {w['orders_treat']:,} vs {w['orders_control']:,}  lift {w['lift_pct']:+6.2f}%  "
-              f"[{w['lift_ci95_low_pct']:+6.2f}%, {w['lift_ci95_high_pct']:+6.2f}%]  p={w['p']:.2e}")
-    print(f"  OLS interaction (treat x week): coef={ols_c['inter']['coef']:+.4f}  se={ols_c['inter']['se']:.4f}  p={ols_c['inter']['p']:.4f}")
-    print(f"  Poisson interaction (treat x week): coef={poi_c['inter']['coef']:+.4f}  rate_ratio={poi_c['inter']['rate_ratio']:.4f}  p={poi_c['inter']['p']:.4f}")
-    print(f"\nwritten -> results/experiment.json, reports/experiment.md   ({time.time()-t0:.1f}s)")
+    sub_rows = [{"slice": sl, **r} for sl in ("city", "tenure") for r in out["subgroups"][sl]]
+    cli.df_table(
+        "3. Subgroup Heterogeneity — Night Orders per Assigned User",
+        pd.DataFrame(sub_rows),
+        columns=["slice", "subgroup", "users_treat", "users_control", "freq_treat", "freq_control",
+                 "lift_pct", "lift_ci95_low_pct", "lift_ci95_high_pct", "welch_p"],
+        formats={"users_treat": lambda v: f"{int(v):,}", "users_control": lambda v: f"{int(v):,}",
+                 "freq_treat": lambda v: f"{v:.4f}", "freq_control": lambda v: f"{v:.4f}",
+                 "lift_pct": lambda v: f"{v:+.2f}%", "lift_ci95_low_pct": lambda v: f"{v:+.2f}%",
+                 "lift_ci95_high_pct": lambda v: f"{v:+.2f}%", "welch_p": lambda v: f"{v:.2e}"},
+    )
+
+    cli.df_table(
+        "4. Novelty Decay — Weekly ITT Lift",
+        pd.DataFrame(weekly),
+        columns=["week", "orders_treat", "orders_control", "orders_per_user_treat", "orders_per_user_control",
+                 "lift_pct", "lift_ci95_low_pct", "lift_ci95_high_pct", "p"],
+        formats={"week": lambda v: f"{int(v)}", "orders_treat": lambda v: f"{int(v):,}",
+                 "orders_control": lambda v: f"{int(v):,}", "orders_per_user_treat": lambda v: f"{v:.4f}",
+                 "orders_per_user_control": lambda v: f"{v:.4f}", "lift_pct": lambda v: f"{v:+.2f}%",
+                 "lift_ci95_low_pct": lambda v: f"{v:+.2f}%", "lift_ci95_high_pct": lambda v: f"{v:+.2f}%",
+                 "p": lambda v: f"{v:.2e}"},
+    )
+    panel_rows = []
+    for model_name, coefs in (("OLS", ols_c), ("Poisson", poi_c)):
+        for term, label in (("const", "intercept"), ("is_treat", "treat"),
+                            ("week_since", "week_since_launch"), ("inter", "treat × week_since_launch")):
+            c = coefs[term]
+            row = [model_name, label, f"{c['coef']:+.4f}", f"{c['se']:.4f}", f"{c['p']:.4f}",
+                   f"[{c['ci95'][0]:+.4f}, {c['ci95'][1]:+.4f}]"]
+            if model_name == "Poisson":
+                row.append(f"RR {c['rate_ratio']:.4f} [{c['rate_ratio_ci95'][0]:.4f}, {c['rate_ratio_ci95'][1]:.4f}]")
+            else:
+                row.append("—")
+            panel_rows.append(row)
+    cli.table(
+        f"4b. Customer×Week Panel (n={out['novelty']['ols_panel']['n_obs']:,}, clusters={out['novelty']['ols_panel']['n_clusters']:,})",
+        ["Model", "Term", "Coef", "SE (cluster)", "p", "95% CI", "Rate ratio (Poisson)"],
+        panel_rows, aligns={"Coef": "right", "SE (cluster)": "right", "p": "right"},
+    )
+
+    cli.verdict_panel(
+        "Causal Experiment Readout (ITT, weeks 9–16)",
+        f"Frequency lift {freq['lift_pct']:+.2f}% (p={freq['welch']['p']:.2e}) — robust to A/A adjustment",
+        [f"OLS adjusted {adjc['treat_effect_lift_pct']:+.2f}% | CUPED {cup['lift_pct']:+.2f}%",
+         f"Conversion {conv['lift_pct']:+.2f}% (p={conv['p']:.2f}) | AOV {aov['lift_pct']:+.2f}% (p={aov['welch']['p']:.2f})",
+         f"CM/order diff ₹{cmo['diff']:+.2f} | CM/assigned user diff ₹{cmu['diff']:+.2f}",
+         f"Novelty: week 9 {weekly[0]['lift_pct']:+.2f}% -> week 16 {weekly[-1]['lift_pct']:+.2f}% (p={weekly[-1]['p']:.2f})",
+         "Outputs: results/experiment.json, reports/experiment.md"],
+        ok=bool(freq["welch"]["p"] < 0.05),
+    )
+    cli.written("results/experiment.json", "reports/experiment.md")
+    cli.info(f"experiment completed in {time.time() - t0:.1f}s")
 
 
 if __name__ == "__main__":

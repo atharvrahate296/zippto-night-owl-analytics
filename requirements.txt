@@ -10,3 +10,4 @@ matplotlib>=3.9
 pytest>=8.2
 google-genai>=1.0
 streamlit>=1.39
+rich>=13.7

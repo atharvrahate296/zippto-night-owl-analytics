@@ -30,8 +30,11 @@ jobs:
       - name: Q1–Q12 + parity gate
         run: uv run python -m nightowl.questions
 
-      - name: Tests (parity invariants + docs contract)
+      - name: Tests (three categorized priority checks)
         run: uv run pytest -q
+
+      - name: Render static charts into figures/
+        run: uv run python -m nightowl.visuals
 
       - name: NL-to-SQL harness self-test (no API key)
         run: uv run python -m nightowl.nl2sql --selftest

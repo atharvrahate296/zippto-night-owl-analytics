@@ -18,6 +18,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
+from . import cli
 from .config import ORDERS_PARQUET, RAW_DIR, REPORTS, RESULTS
 
 START = pd.Timestamp("2026-09-28")
@@ -180,7 +181,8 @@ def main() -> None:
     idx = pd.date_range(START, periods=N_HIST, freq="D")
     fd = load_fd_share(idx)
 
-    bt = run_backtest(series, fd)
+    with cli.spinner("Backtesting 5 models x 5 series across 4 rolling origins..."):
+        bt = run_backtest(series, fd)
     bench4 = score(bt, None)
     bench2 = score(bt, 14)
 
@@ -333,23 +335,75 @@ def main() -> None:
            "coverage is guaranteed out-of-sample on exchangeable days, and we verify it empirically above._", ""]
     (REPORTS / "forecast.md").write_text("\n".join(md), encoding="utf-8")
 
-    print("=== BACKTEST LEADERBOARD: 4-WEEK HORIZON (mean across 5 series) ===")
-    print(ov4[["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct", "bias"]].round(3).to_string(index=False))
-    print("\n=== 2-WEEK HORIZON ===")
-    print(ov2[["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct"]].round(3).to_string(index=False))
-    print("\n=== TOTAL SERIES (4-week horizon) ===")
-    print(tot4[["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct"]].round(3).to_string(index=False))
-    print("\n=== selected model per series ===")
-    print(wmap.round(2).to_string())
-    print("selected:", prod_model)
-    print("\n=== conformal ===")
-    print("q80 by week:", {k: round(v, 2) for k, v in q80.items()}, " q95:", {k: round(v, 2) for k, v in q95.items()})
-    print(f"coverage: 80% -> {100*cov80:.1f}%   95% -> {100*cov95:.1f}%   (n={len(bp)})")
-    print("\n=== 4-WEEK FORECAST (weeks 17-20) ===")
-    print(four_week[["series", "yhat_4wk", "lo80_4wk", "hi80_4wk", "lo95_4wk", "hi95_4wk", "last_4wk_actual", "vs_last_4wk_pct"]].round(1).to_string(index=False))
-    print("\nweekly Total:")
-    print(weekly[weekly["series"] == "Total"][["week", "week_start", "yhat_orders", "lo80", "hi80", "lo95", "hi95"]].round(1).to_string(index=False))
-    print("\nwritten -> results/forecast.csv, results/forecast.json, reports/forecast.md")
+    leaderboard_fmt = {"MAE": lambda v: f"{v:,.3f}", "RMSE": lambda v: f"{v:,.3f}",
+                       "WAPE_pct": lambda v: f"{v:.2f}%", "sMAPE_pct": lambda v: f"{v:.2f}%",
+                       "bias": lambda v: f"{v:+,.3f}"}
+    cli.df_table("1. Backtest Leaderboard — 4-Week Horizon (mean across 5 series)", ov4,
+                 columns=["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct", "bias"], formats=leaderboard_fmt,
+                 footnote=f"Lowest mean WAPE: {ov4.iloc[0]['model']} ({ov4.iloc[0]['WAPE_pct']:.2f}%).")
+    cli.df_table("2. Backtest Leaderboard — 2-Week Horizon (h = 1..14)", ov2,
+                 columns=["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct", "bias"], formats=leaderboard_fmt)
+    cli.df_table("3. Aggregate Total Series — 4-Week Horizon", tot4,
+                 columns=["model", "MAE", "RMSE", "WAPE_pct", "sMAPE_pct", "bias"], formats=leaderboard_fmt,
+                 footnote=f"Lowest Total-series WAPE: {tot4.iloc[0]['model']} ({tot4.iloc[0]['WAPE_pct']:.2f}%).")
+
+    models_sorted = sorted(bench4["model"].unique())
+    wmap_rows = []
+    for s_ in order_ser:
+        row = [s_]
+        for m in models_sorted:
+            val = f"{wmap.loc[s_, m]:.2f}"
+            row.append(f"{val} *" if prod_model[s_] == m else val)
+        row.append(prod_model[s_])
+        wmap_rows.append(row)
+    cli.table("4. Per-Series WAPE (%) — 4-Week Horizon (* = lowest WAPE, selected production model)",
+              ["Series", *models_sorted, "Selected"],
+              wmap_rows,
+              aligns={m: "right" for m in models_sorted})
+
+    cli.df_table(f"5. Conformal Prediction Intervals & Backtest Coverage (n={len(bp):,} held-out forecasts)",
+                 pd.DataFrame([
+                     {"forecast_week": k, "q80_half_width": q80[k], "q95_half_width": q95[k]} for k in (1, 2, 3, 4)
+                 ]),
+                 columns=["forecast_week", "q80_half_width", "q95_half_width"],
+                 formats={"forecast_week": lambda v: f"week {int(v)}",
+                          "q80_half_width": lambda v: f"±{v:.1f} orders/day",
+                          "q95_half_width": lambda v: f"±{v:.1f} orders/day"},
+                 footnote=f"Empirical coverage on held-out days: 80% PI -> {100*cov80:.1f}%, 95% PI -> {100*cov95:.1f}%.")
+
+    cli.df_table("6. 4-Week Forecast Summary — weeks 17–20 (2026-11-23 .. 2026-12-20)", four_week,
+                 columns=["series", "yhat_4wk", "lo80_4wk", "hi80_4wk", "lo95_4wk", "hi95_4wk",
+                          "last_4wk_actual", "vs_last_4wk_pct"],
+                 formats={"yhat_4wk": lambda v: f"{v:,.0f}", "lo80_4wk": lambda v: f"{v:,.0f}",
+                          "hi80_4wk": lambda v: f"{v:,.0f}", "lo95_4wk": lambda v: f"{v:,.0f}",
+                          "hi95_4wk": lambda v: f"{v:,.0f}", "last_4wk_actual": lambda v: f"{v:,.0f}",
+                          "vs_last_4wk_pct": lambda v: f"{v:+.2f}%"},
+                 footnote="Selected models: " + ", ".join(f"{c}={prod_model[c]}" for c in order_ser) + ".")
+
+    wk_total = weekly[weekly["series"] == "Total"]
+    cli.df_table("7. Weekly Total Forecast (weeks 17–20)", wk_total,
+                 columns=["week", "week_start", "yhat_orders", "lo80", "hi80", "lo95", "hi95"],
+                 formats={"week": lambda v: f"{int(v)}", "yhat_orders": lambda v: f"{v:,.0f}",
+                          "lo80": lambda v: f"{v:,.0f}", "hi80": lambda v: f"{v:,.0f}",
+                          "lo95": lambda v: f"{v:,.0f}", "hi95": lambda v: f"{v:,.0f}"})
+
+    tot = four_week[four_week["series"] == "Total"].iloc[0]
+    cli.verdict_panel(
+        "Bonus 2 — 4-Week Night Demand Forecast (weeks 17–20)",
+        f"Total {tot['yhat_4wk']:,.0f} night orders "
+        f"(80% PI {tot['lo80_4wk']:,.0f}–{tot['hi80_4wk']:,.0f}; 95% PI {tot['lo95_4wk']:,.0f}–{tot['hi95_4wk']:,.0f}; "
+        f"{tot['vs_last_4wk_pct']:+.2f}% vs last 4 weeks)",
+        [f"Mean 4-week WAPE: LightGBM {ov4.set_index('model').loc['LightGBM', 'WAPE_pct']:.2f}%, "
+         f"MA14 {ov4.set_index('model').loc['MA14', 'WAPE_pct']:.2f}%, "
+         f"Ridge {ov4.set_index('model').loc['Ridge', 'WAPE_pct']:.2f}%, "
+         f"HoltWinters {ov4.set_index('model').loc['HoltWinters', 'WAPE_pct']:.2f}%, "
+         f"SeasonalNaive {ov4.set_index('model').loc['SeasonalNaive', 'WAPE_pct']:.2f}%",
+         "Selected per series: " + ", ".join(f"{c}={prod_model[c]}" for c in order_ser),
+         f"Conformal coverage on holdout: 80% -> {100*cov80:.1f}%, 95% -> {100*cov95:.1f}%",
+         "Outputs: results/forecast.csv, results/forecast.json, reports/forecast.md"],
+        ok=bool(np.isfinite(tot["yhat_4wk"])),
+    )
+    cli.written("results/forecast.csv", "results/forecast.json", "reports/forecast.md")
 
 
 if __name__ == "__main__":

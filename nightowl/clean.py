@@ -11,6 +11,7 @@ import os
 import numpy as np
 import pandas as pd
 
+from . import cli
 from .config import (
     AUDIT_JSON,
     EXPECTED_RAW,
@@ -275,37 +276,57 @@ def main() -> None:
 
     AUDIT_JSON.write_text(json.dumps(audit, indent=2, default=str))
 
-    print("=== CLEANING AUDIT (Zippto Night Owl) ===")
-    print(f"raw rows                       : {audit['raw_rows']:,}")
-    print(f"  UTC-stamped (legacy_pos)     : {audit['utc_stamped_rows']:,}   (Q11)")
-    print(f"  raw by status                : {audit['raw_by_status']}")
-    print(f"  raw city variants            : {audit['raw_city_variants']}")
-    print(f"  test rows in raw             : {audit['test_rows_in_raw']:,}")
-    print(f"  unique order_ids (raw)       : {audit['unique_order_ids_raw']:,}")
-    print(f"dedupe: rows removed           : {audit['duplicate_rows_removed']:,}   (Q10)  "
-          f"[test rows among them: {audit['test_rows_removed_as_duplicate']}]")
-    print(f"  rows after dedupe            : {audit['rows_after_dedup']:,}")
-    print(f"test filter: rows removed      : {audit['test_rows_filtered_after_dedup']:,}   "
-          f"(total test rows removed: {audit['test_rows_removed_total']:,})")
-    print(f"rows after cleaning            : {audit['rows_after_cleaning']:,}")
-    print(f"  clean by status              : {audit['clean_by_status']}")
-    print(f"  clean by source              : {audit['clean_by_source_system']}")
-    print(f"  clean cities                 : {audit['clean_city_variants']}")
-    print(f"  delivered orders (Q1)        : {audit['delivered_orders_clean']:,}")
-    print(f"  night delivered since launch : {audit['night_delivered_since_launch']:,} "
-          f"over {audit['night_delivered_distinct_dates_since_launch']} distinct nights")
-    print(f"  week_num range               : {audit['week_num_range']}   "
-          f"effective ts range: {audit['effective_ts_range']}")
-    print(f"  refunds clean                : {audit['refund_rows_clean']:,}  "
-          f"(parents missing: {audit['refund_parents_missing_clean']})")
-    print(f"PARITY (SQL == Python)         : {'PASS' if parity['ok'] else 'FAIL'}  "
-          f"rows py={parity['n_rows_py']:,} sql={parity['n_rows_sql']:,}  "
-          f"mismatched cols={parity['col_mismatches']}")
-    print("--- checks vs context.md ---")
-    for k, c in audit["checks"].items():
-        if not c["pass"]:
-            print(f"[FAIL] {k}: expected={c['expected']} actual={c['actual']}")
-    print(f"ALL CHECKS PASS: {audit['all_checks_pass']}")
+    funnel = [
+        ("Raw orders", f"{audit['raw_rows']:,}", "—", "data/raw/orders.csv"),
+        ("Deduplicate on order_id", f"{audit['rows_after_dedup']:,}", f"{audit['duplicate_rows_removed']:,}",
+         f"Q10 removed; {audit['duplicate_rows_exact_raw']:,} exact, {audit['duplicate_rows_dirty']:,} dirty; "
+         f"test rows among them: {audit['test_rows_removed_as_duplicate']}"),
+        ("Drop test orders", f"{audit['rows_after_cleaning']:,}", f"{audit['test_rows_filtered_after_dedup']:,}",
+         f"is_test=True; total test rows removed across funnel: {audit['test_rows_removed_total']:,}"),
+        ("Cleaned orders (canonical)", f"{audit['rows_after_cleaning']:,}", "—", "orders_clean / orders_clean.parquet"),
+    ]
+    cli.table("Cleaning Row-Flow Funnel", ["Stage", "Rows", "Removed", "Note"], funnel,
+              aligns={"Rows": "right", "Removed": "right"})
+
+    breakdown = [
+        ("Raw by status", ", ".join(f"{k}={v:,}" for k, v in sorted(audit["raw_by_status"].items()))),
+        ("Raw by source", ", ".join(f"{k}={v:,}" for k, v in sorted(audit["raw_by_source_system"].items()))),
+        ("Clean by status", ", ".join(f"{k}={v:,}" for k, v in sorted(audit["clean_by_status"].items()))),
+        ("Clean by source", ", ".join(f"{k}={v:,}" for k, v in sorted(audit["clean_by_source_system"].items()))),
+        ("Clean cities", f"{len(audit['clean_city_variants'])} ({', '.join(audit['clean_city_variants'])})"),
+        ("Delivered orders (Q1)", f"{audit['delivered_orders_clean']:,}"),
+        ("Night delivered since launch", f"{audit['night_delivered_since_launch']:,} over "
+                                         f"{audit['night_delivered_distinct_dates_since_launch']} distinct nights"),
+        ("UTC-stamped rows", f"{audit['utc_stamped_rows']:,}  (Q11)"),
+        ("Refunds (clean)", f"{audit['refund_rows_clean']:,}  (parents missing: {audit['refund_parents_missing_clean']})"),
+        ("Week range", f"{audit['week_num_range'][0]}–{audit['week_num_range'][1]}"),
+        ("Effective IST range", f"{audit['effective_ts_range'][0]} -> {audit['effective_ts_range'][1]}"),
+    ]
+    cli.kv_table("Status & Source Breakdown", breakdown)
+
+    parity_rows = [
+        ("Rows (Python vs SQL)", f"{parity['n_rows_py']:,} vs {parity['n_rows_sql']:,}"),
+        ("Columns identical", "PASS" if parity["columns_identical"] else "FAIL"),
+        ("Mismatched columns", ", ".join(f"{k}={v}" for k, v in parity["col_mismatches"].items()) or "none"),
+        ("SQL == Python parity", "PASS" if parity["ok"] else "FAIL"),
+    ]
+    cli.kv_table("SQL == Python Parity Gate", parity_rows)
+
+    failed = {k: c for k, c in audit["checks"].items() if not c["pass"]}
+    if failed:
+        cli.df_table("Failed context.md Checks", pd.DataFrame([
+            {"check": k, "expected": c["expected"], "actual": c["actual"], "status": "FAIL"}
+            for k, c in failed.items()
+        ]), aligns={"status": "center"}, highlight_negative=False)
+    passed = len(audit["checks"]) - len(failed)
+    cli.verdict_panel(
+        "Cleaning & Parity Gate",
+        f"ALL CHECKS PASS ({passed}/{len(audit['checks'])})" if audit["all_checks_pass"] else f"CHECKS FAILED ({passed}/{len(audit['checks'])} pass)",
+        [f"Parity gate: {'PASS' if parity['ok'] else 'FAIL'} — "
+         f"{parity['n_rows_py']:,} rows Python vs {parity['n_rows_sql']:,} rows SQL",
+         f"Audit written: {AUDIT_JSON}"],
+        ok=bool(audit["all_checks_pass"] and parity["ok"]),
+    )
 
     if not parity["ok"]:
         raise SystemExit("PARITY GATE FAILED — not promoting canonical table")
@@ -315,7 +336,9 @@ def main() -> None:
     con.execute(f"COPY orders_clean TO '{ORDERS_PARQUET.as_posix()}' (FORMAT PARQUET)")
     create_dim_views(con)
     n = con.execute("SELECT COUNT(*) FROM orders_clean").fetchone()[0]
-    print(f"canonical table `orders_clean` written: {n:,} rows  |  parquet -> {ORDERS_PARQUET.name}")
+    cli.success(f"canonical table orders_clean written: {n:,} rows")
+    cli.written("data/processed/zippto.duckdb", "data/processed/orders_clean.parquet",
+                "data/processed/cleaning_audit.json")
     con.close()
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import duckdb
@@ -13,6 +14,8 @@ SQL_DIR = ROOT / "sql"                      # cleaning + question views
 PROCESSED = ROOT / "data" / "processed"    # generated warehouse (gitignored)
 REPORTS = ROOT / "reports"                  # markdown deliverables
 RESULTS = ROOT / "results"                  # JSON/CSV outputs
+FIGURES_DIR = ROOT / "figures"              # generated static charts (PNG)
+FIGURES = FIGURES_DIR                       # alias used by the pipeline
 
 DUCKDB_PATH = PROCESSED / "zippto.duckdb"
 ORDERS_PARQUET = PROCESSED / "orders_clean.parquet"
@@ -43,9 +46,33 @@ EXPECTED_RAW = {
 }
 
 
+def load_dotenv(path: Path | None = None) -> None:
+    """Load simple KEY=VALUE pairs from .env without overriding existing env vars."""
+    env_path = path or (ROOT / ".env")
+    if not env_path.exists():
+        return
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+
+
+load_dotenv()
+
+
 def ensure_dirs() -> None:
     """Create generated directories."""
-    for d in (PROCESSED, REPORTS, RESULTS):
+    for d in (PROCESSED, REPORTS, RESULTS, FIGURES_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
 

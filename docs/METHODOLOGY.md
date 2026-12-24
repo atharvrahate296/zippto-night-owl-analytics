@@ -20,7 +20,7 @@ How each result in this repository is produced, verified and bounded. It is the 
 
 1. **Single source of truth.** DuckDB (`data/processed/zippto.duckdb`) and its Parquet export of `orders_clean` feed both SQL and Python analyses. No module re-reads raw orders after cleaning.
 2. **Dual-engine parity.** Cleaning and all 12 questions are implemented twice — as DuckDB SQL and as independent pandas code — and compared cell-by-cell. A report is only published if parity passes.
-3. **Generated, not transcribed.** Reports (`reports/*.md`) and machine-readable outputs (`results/*.json/.csv`) are written by the analysis modules. Curated documents (`cfo_memo.md`, `ai_judgment.md`) are written by hand but checked against `results/*.json` by `tests/test_docs.py`.
+3. **Generated, not transcribed.** Reports (`reports/*.md`) and machine-readable outputs (`results/*.json/.csv`) are written by the analysis modules. Curated documents (`cfo_memo.md`, `ai_judgment.md`) are written by hand but checked against `results/*.json` by `tests/test_project.py`.
 4. **ITT and honest uncertainty.** Experiment estimates use the full assigned-user denominator with bootstrap confidence intervals; A/A failures and tail-driven results are reported, not hidden.
 5. **Out-of-sample evaluation only.** Forecast models are scored on rolling-origin unseen days; model selection uses backtest WAPE only, never the holdout for tuning.
 
@@ -141,7 +141,7 @@ CM          = net_revenue − rider_cost(hour_ist) − ₹7 packaging − alloca
 
 ## 8. Bonus 3 — NL-to-SQL engine (`nightowl/nl2sql.py`)
 
-**Status.** The harness is complete and validated with a deterministic stub generator (`--selftest`: 15/15). **No live Gemini benchmark has been run** because no API key was available; `results/nl2sql.json` and `reports/nl2sql.md` are intentionally absent so stub numbers cannot be mistaken for model results.
+**Status.** The harness is complete and validated with a deterministic stub generator (`--selftest`: 15/15). **No live Gemini benchmark has been run** because no API key was available; `results/nl2sql.json` and `reports/nl2sql.md` are intentionally absent so stub numbers cannot be mistaken for model results. Copy `.env.example` to `.env` (or set environment variables / Streamlit secrets) and enter `GEMINI_API_KEY` to enable live runs; dashboard users can also supply a session-only key under **Settings**.
 
 **Design**
 
@@ -152,15 +152,23 @@ CM          = net_revenue − rider_cost(hour_ist) − ₹7 packaging − alloca
 - **Comparator:** project the generated result onto expected columns by normalised name/alias (extra columns ignored), align rows order-insensitively (exact assignment for ≤ 6 rows), compare numerically with rounding tolerance (0.005 for values ≥ 1, 0.0005 for rates). Q7 accepts either the single worst city or the full ranking; Q12 accepts either the ITT table or the lift number.
 - **Metrics when run live:** execution success %, exact-match % (all / official Q1–Q12 / adversarial), mean and median latency, retries used.
 
-**Model choice:** `gemini-2.5-flash` is tried first, falling back to `gemini-2.0-flash` then `gemini-2.5-pro`; override with `GEMINI_MODEL`.
+**Model choice:** `gemini-2.5-flash` is tried first, falling back to `gemini-2.0-flash` then `gemini-2.5-pro`; override with `GEMINI_MODEL`. In the dashboard, **Settings** accepts a session-only user API key and falls back to the server default from `.env`, environment variables or Streamlit secrets.
 
 ## 9. Reproducibility and seeds
 
 - **Toolchain:** Python 3.11 provisioned and managed by [uv](https://docs.astral.sh/uv/); dependencies pinned in [`../pyproject.toml`](../pyproject.toml) + [`../uv.lock`](../uv.lock) (with [`../requirements.txt`](../requirements.txt) kept as a pip-format mirror for hosts such as Streamlit Community Cloud).
-- **Run everything:** `python run.py` (or `uv sync` once, then `uv run python -m nightowl.run_pipeline`) runs profile → clean → questions → economics → experiment → halo → forecast → report. Skip slow or optional steps with `--skip` / `--only` / `--no-profile`. Tests: `uv run pytest -q`. NL-to-SQL harness: `uv run python -m nightowl.nl2sql --selftest` (or without `--selftest` and with `GEMINI_API_KEY` for the live benchmark).
+- **Run everything:** `python run.py` (or `uv sync` once, then `uv run python -m nightowl.run_pipeline`) runs profile → clean → questions → economics → experiment → halo → forecast → visuals → report. Skip slow or optional steps with `--skip` / `--only` / `--no-profile`; use `--plain` for ASCII logs or `--quiet` for the summary table only. Tests: `uv run pytest -q`. NL-to-SQL harness: `uv run python -m nightowl.nl2sql --selftest` (or without `--selftest` and with `GEMINI_API_KEY` for the live benchmark).
+- **Environment configuration:** copy `.env.example` to `.env` to set `GEMINI_API_KEY`, optional `GOOGLE_API_KEY` fallback and optional `GEMINI_MODEL`. `nightowl.config.load_dotenv` loads `.env` without overriding existing process variables; `.env` and `.streamlit/secrets.toml` are gitignored. The dashboard sidebar **Settings** accepts a session-only user API key that overrides the server default; otherwise it uses environment variables or Streamlit secrets.
 - Fixed seeds: bootstrap and splits seed 42 everywhere; LightGBM `random_state=42`; deterministic ordering in SQL and Python.
 - `data/raw/` is tracked; `data/processed/` is gitignored and rebuilt by `python -m nightowl.clean` (the dashboard also rebuilds it automatically on first run if missing).
-- All reports show the generator command and the output files; `reports/` is limited by a test allowlist to the scoped deliverables (answer table, CFO memo, AI judgment, public report, economics, experiment, halo, forecast; optional live `nl2sql.md`). `tests/test_parity.py` and `tests/test_docs.py` guard numbers, invariants, links and output scope.
+- All reports show the generator command and the output files; `reports/` is limited by a test allowlist to the scoped deliverables (answer table, CFO memo, AI judgment, public report, economics, experiment, halo, forecast; optional live `nl2sql.md`). `tests/test_project.py` guards numbers, invariants, links and output scope.
+
+### Visual outputs and dashboard layer
+
+- `python -m nightowl.visuals` renders six static 300-DPI 16:9 charts into `figures/` from `results/*.json` plus `orders_clean` history for the forecast fan; no images are written to `reports/` or `results/`.
+- Terminal output uses `nightowl/cli.py` (rich tables, badges, timers, spinners) with an automatic plain-ASCII fallback for non-TTY logs, `NO_COLOR`, or missing `rich`.
+- `app/dashboard.py` is a light-mode (`.streamlit/config.toml`) read-only Streamlit layer over `results/*.json`, `results/forecast.csv` and DuckDB, split into Overview, Experiment, Forecast and Ask the Data tabs. Sidebar filters (city, weeks 9–16, four hour bands: 00–04/04–06/06–22/22–24, experiment group) drive eight live KPIs (delivered orders, net GMV, AOV, variable CM/order, night share, repeat rate, on-time %, refund rate), weekly metric charts, filtered unit-economics tables and daily city trends; canonical fixed-pool economics and causal benchmarks stay labeled as full-sample. Sidebar **Settings** lets each session enter an optional Gemini API key (session-only, overrides the server default) or fall back to `GEMINI_API_KEY` / `GOOGLE_API_KEY` from `.env`, process environment or `.streamlit/secrets.toml`; if live Gemini fails after retries (including 503 high-demand errors), gold-set questions fall back to offline reference SQL with a note. The Q1–Q12 browser shows each answer table and its SQL from `sql/business_questions.sql`.
+- `nightowl/simulator.py` holds pure CFO what-if math (active stores per city, target AOV, delivery fee, demand retention), `nightowl/dashboard_queries.py` holds the read-only filter queries and `nightowl/dashboard_ui.py` holds pure presentation helpers (including API-key source resolution); all three are unit-tested without a browser, and the priority suite adds headless `AppTest` smoke checks for the rendered dashboard.
 
 ## 10. Verification gates
 
@@ -170,8 +178,9 @@ CM          = net_revenue − rider_cost(hour_ist) − ₹7 packaging − alloca
 | Cleaning + parity | `uv run python -m nightowl.clean` | 335,647 rows × 23 columns identical in DuckDB and pandas; 20/20 audit checks pass |
 | Q1–Q12 parity | `uv run python -m nightowl.questions` | 13/13 result sets match (`ALL PARITY PASS: True`) |
 | Economics cross-check | `uv run python -m nightowl.economics` | Hour-band SQL equals pandas (`sql_cross_check_pass: true`) |
-| Tests | `uv run pytest -q` | 11 passed (6 parity/invariant + 5 docs-contract) |
+| Static visuals | `uv run python -m nightowl.visuals` | Six non-zero 300-DPI PNGs in `figures/`, none in `reports/` |
+| Tests | `uv run pytest -q` | **3 passed**: data quality/parity, analytics/dashboard, outputs/docs/scope |
 | NL-to-SQL harness | `uv run python -m nightowl.nl2sql --selftest` | 15/15 exact matches, no files written |
-| CI | `.github/workflows/ci.yml` | `uv sync --frozen` → profile → clean → questions → pytest → selftest on push / PR to `main` |
+| CI | `.github/workflows/ci.yml` | `uv sync --frozen` → profile → clean → questions → pytest → visuals → selftest on push / PR to `main` |
 
-`tests/test_parity.py` covers raw facts, cleaning parity, Parquet ↔ DuckDB equality and Q1–Q12 invariants. `tests/test_docs.py` checks that curated headline numbers in `README.md`, `reports/cfo_memo.md`, `reports/ai_judgment.md` and this document match `results/*.json`; that every relative Markdown link resolves; that every documented module, test and dashboard path exists; that generated reports cite their generator; that `reports/` contains only the scoped Markdown deliverables (no stray outputs); and that no stale legacy paths remain. Known gaps: statistical routines (bootstrap, DiD, PSM) have no synthetic-data unit tests, generated reports are checked for generator identity rather than timestamps, and cost assumptions are not reconciled to accounting actuals.
+`tests/test_project.py` groups the priority checks into three tests: **data quality and parity** covers raw reconciliation, cleaning audit, Parquet ↔ DuckDB equality and Q1–Q12 SQL ↔ Python parity; **analytics and dashboard** covers unit economics, experiment/forecast headline contracts, simulator math, filtered DuckDB queries (hour bands and repeat rate), pure dashboard helpers, API-key source resolution and headless Streamlit rendering/key settings; **outputs and docs scope** checks curated headline numbers, relative links, documented paths, generated-report generator citations, scoped `reports/`/`results/` allowlists, `.env.example` variables and static figures. Known gaps: statistical routines (bootstrap, DiD, PSM) have no synthetic-data unit tests, generated reports are checked for generator identity rather than timestamps, the dashboard layout is smoke-checked through Streamlit's script runner and `AppTest` rather than pixel tests, live Gemini benchmark results are not shipped without an API key, and cost assumptions are not reconciled to accounting actuals.

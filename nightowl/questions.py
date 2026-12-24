@@ -13,6 +13,7 @@ import sys
 import numpy as np
 import pandas as pd
 
+from . import cli
 from .config import (
     DUCKDB_PATH,
     NIGHT_HOURS,
@@ -286,19 +287,27 @@ def main() -> None:
     sql_text = (SQL_DIR / "business_questions.sql").read_text()
 
     parity: dict = {}
-    print("=== 12 QUESTIONS — SQL vs PYTHON PARITY ===")
     for key in list(range(1, 13)) + ["12_lift"]:
         ok, issues = frames_match(key, py[key], sql[key])
         parity[str(key)] = {"ok": ok, "issues": issues}
-        print(f"  Q{key!s:<7} {'PASS' if ok else 'FAIL'}  {issues if issues else ''}")
     all_ok = all(v["ok"] for v in parity.values())
-    print(f"ALL PARITY PASS: {all_ok}")
 
-    print("\n=== ANSWERS ===")
-    for i in range(1, 13):
-        print(f"Q{i:<2} {headline(i, sql[i])}")
+    parity_df = pd.DataFrame([
+        {"check": f"Q{key}", "status": "PASS" if v["ok"] else "FAIL",
+         "issues": "; ".join(v["issues"]) if v["issues"] else "—"}
+        for key, v in parity.items()
+    ])
+    cli.df_table("SQL vs Python Parity (13 result sets)", parity_df,
+                 aligns={"check": "center", "status": "center"}, highlight_negative=False)
+
+    answer_df = pd.DataFrame([
+        {"question": f"Q{i}", "answer": headline(i, sql[i]).replace("**", "")}
+        for i in range(1, 13)
+    ])
+    cli.df_table("Answers (since launch, weeks 9–16 unless noted)", answer_df,
+                 aligns={"question": "center"}, highlight_negative=False)
     lift = float(sql["12_lift"].iloc[0, 0])
-    print(f"    lift (free_delivery vs control) = +{lift:.2f}%")
+    cli.line(f"    lift (free_delivery vs control, ITT) = +{lift:.2f}%")
 
     out_json = {
         "parity_all_pass": all_ok,
@@ -330,7 +339,15 @@ def main() -> None:
         if i == 12:
             md += ["```sql", sql_body(sql_text, "q12_lift"), "```", ""]
     (REPORTS / "answer_table.md").write_text("\n".join(md), encoding="utf-8")
-    print("\nwritten -> results/answers.json, reports/answer_table.md")
+    passed = sum(1 for v in parity.values() if v["ok"])
+    cli.verdict_panel(
+        "Q1–Q12 Parity Gate",
+        f"ALL PARITY PASS ({passed}/{len(parity)})" if all_ok else f"PARITY FAILED ({passed}/{len(parity)} pass)",
+        [f"Q12 ITT lift: +{lift:.2f}% (free_delivery vs control)",
+         "Outputs: results/answers.json, reports/answer_table.md"],
+        ok=all_ok,
+    )
+    cli.written("results/answers.json", "reports/answer_table.md")
 
     if not all_ok:
         raise SystemExit("PARITY GATE FAILED")

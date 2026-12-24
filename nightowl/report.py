@@ -8,6 +8,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from . import cli
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "reports"
 
@@ -67,7 +69,8 @@ def main() -> None:
     answers_body = "\n".join(("#" + ln if ln.startswith("#") else ln) for ln in answers.splitlines())
     out = HEADER + cfo + BETWEEN + answers_body + APPENDIX
     (REPORTS / "report.md").write_text(out, encoding="utf-8")
-    print(f"written -> reports/report.md ({len(out):,} chars)")
+    cli.success(f"public report assembled ({len(out):,} chars)")
+    cli.written("reports/report.md")
 
 
 if __name__ == "__main__":

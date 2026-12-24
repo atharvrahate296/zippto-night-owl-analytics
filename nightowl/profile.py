@@ -9,6 +9,7 @@ import json
 
 import pandas as pd
 
+from . import cli
 from .config import EXPECTED_RAW, PROCESSED, RAW_DIR
 
 
@@ -171,32 +172,41 @@ def main() -> None:
     out.write_text(json.dumps(p, indent=2, default=str))
 
     o, d, checks = p["orders"], p["dims"], p["checks"]
-    print("=== RAW DATA PROFILE ===")
-    print(f"rows={o['raw_rows']:,}  source={o['by_source_system']}")
-    print(f"status={o['by_status_raw']}  test={o['test_rows']}")
-    print(f"UTC-stamped={o['utc_stamped_rows']:,}  z_by_system={o['z_suffix_by_system']}")
-    print(f"unique_order_ids={o['unique_order_ids']:,}  dup_ids={o['duplicated_order_ids']:,}  "
-          f"exact_dupes={o['exact_duplicate_rows']:,}  max_occ={o['max_occurrences']}")
-    print(f"test_in_dup_ids={o['test_rows_in_duplicate_ids']}  "
-          f"dup_removed_if_test_first={o['dup_rows_removed_if_test_removed_first']}  "
-          f"dup_ids_with_ties_after_ist={o['dup_ids_with_remaining_ties']}")
-    print(f"ts_patterns={o['ts_patterns']}")
-    print(f"range IST: {o['min_created_at_ist']} -> {o['max_created_at_ist']}  "
-          f"unparsed={o['unparsed_timestamps']}  11-23 rows={o['rows_on_2026_11_23']} "
-          f"(night={o['night_rows_on_2026_11_23']}, week17={o['week17_rows']})")
-    print(f"cities({o['raw_city_variants']})={o['city_raw_variants']}")
-    print(f"refunds: R_suffix={o['refunds_with_R_suffix']} linked={o['refunds_linked_to_delivered']} "
-          f"neg_gmv={o['refund_gmv_sign_negative']} matched={o['refunds_matched_to_parent']}")
-    print(f"refund_vs_parent: same_ts={o['refund_ts_equals_parent']} "
-          f"same_city={o['refund_city_equals_parent']} same_hour={o['refund_hour_equals_parent']}")
-    print(f"nulls={o['null_counts']} delivered_null_minutes={o['delivered_null_delivered_minutes']}")
-    print(f"dims={d}")
-    print("--- context.md reconciliation ---")
-    for k, c in checks.items():
-        mark = "PASS" if c["pass"] else "FAIL"
-        print(f"[{mark}] {k}: expected={c['expected']} actual={c['actual']}")
-    print(f"ALL CHECKS PASS: {p['all_checks_pass']}")
-    print(f"written -> {out}")
+
+    raw_rows = [
+        ("Raw order rows", f"{o['raw_rows']:,}"),
+        ("Source systems", ", ".join(f"{k}={v:,}" for k, v in sorted(o["by_source_system"].items()))),
+        ("Status (raw)", ", ".join(f"{k}={v:,}" for k, v in sorted(o["by_status_raw"].items()))),
+        ("Test rows", f"{o['test_rows']:,}"),
+        ("UTC-stamped rows (Z suffix)", f"{o['utc_stamped_rows']:,}  (legacy_pos={o['by_source_system'].get('legacy_pos', 0):,})"),
+        ("Unique order IDs", f"{o['unique_order_ids']:,}"),
+        ("Duplicated order IDs", f"{o['duplicated_order_ids']:,}  (max occurrence={o['max_occurrences']})"),
+        ("Exact duplicate rows", f"{o['exact_duplicate_rows']:,}"),
+        ("IST range (parsed)", f"{o['min_created_at_ist']} -> {o['max_created_at_ist']}  (unparsed={o['unparsed_timestamps']})"),
+        ("Raw city variants", f"{o['raw_city_variants']}  ({', '.join(o['city_raw_variants'])})"),
+        ("Refund rows matched to parent", f"{o['refunds_matched_to_parent']:,}  (R-suffix={o['refunds_with_R_suffix']:,})"),
+        ("Timestamp patterns", "; ".join(f"{k} x{v:,}" for k, v in sorted(o["ts_patterns"].items()))),
+        ("Dimensions", f"customers={d['customers_rows']:,}, experiment={d['experiment_rows']:,}, "
+                       f"stores={d['stores_rows']}, night-enabled={d['night_enabled_stores']}, riders={d['riders_rows']}"),
+    ]
+    cli.kv_table("Raw Data Summary", raw_rows)
+
+    check_df = pd.DataFrame([
+        {"check": k, "expected": c["expected"], "actual": c["actual"],
+         "status": "PASS" if c["pass"] else "FAIL"}
+        for k, c in checks.items()
+    ])
+    cli.df_table("Context Reconciliation (context.md)", check_df,
+                 formats={"expected": lambda v: f"{v:,}" if isinstance(v, int) else str(v),
+                          "actual": lambda v: f"{v:,}" if isinstance(v, int) else str(v)},
+                 aligns={"status": "center"}, highlight_negative=False)
+    passed = sum(1 for c in checks.values() if c["pass"])
+    cli.verdict_panel(
+        "Raw Data Profile",
+        f"ALL CHECKS PASS ({passed}/{len(checks)})" if p["all_checks_pass"] else f"CHECKS FAILED ({passed}/{len(checks)} pass)",
+        [f"Reconciled raw facts against context.md", f"Output: {out}"],
+        ok=p["all_checks_pass"],
+    )
 
 
 if __name__ == "__main__":

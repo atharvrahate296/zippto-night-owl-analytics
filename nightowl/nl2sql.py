@@ -17,6 +17,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from . import cli
 from .config import DUCKDB_PATH, REPORTS, RESULTS
 
 MODEL_CANDIDATES = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]
@@ -351,7 +352,7 @@ def main() -> None:
 
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not args.selftest and not api_key:
-        print("No GEMINI_API_KEY / GOOGLE_API_KEY set. Set it and re-run, or run --selftest to validate the harness only.")
+        cli.error("No GEMINI_API_KEY / GOOGLE_API_KEY set. Set it and re-run, or run --selftest to validate the harness only.")
         raise SystemExit(2)
     if not args.selftest:
         generate, gen_state = make_gemini_generator(api_key, os.environ.get("GEMINI_MODEL"))
@@ -370,24 +371,25 @@ def main() -> None:
         sql, expl, attempts, error = "", "", 0, None
         exec_ok, matched, got, match_msg = False, False, None, None
         feedback = None
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            attempts = attempt
-            try:
-                sql_raw, expl = generate(g["question"], feedback)
-                sql = strip_sql(sql_raw)
-                got = run_sandboxed(con, sql)
-                exec_ok = True
-                error = None
-            except Exception as e:  # noqa: BLE001
-                error = f"{type(e).__name__}: {str(e)[:400]}"
-                feedback = f"Error: {error}\nSQL attempted: {sql_raw if 'sql_raw' in locals() else ''}"
-                exec_ok = False
-                continue
-            matched, match_msg = compare_question(g, got)
-            if matched:
+        with cli.spinner(f"Translating & validating {g['id']} ({g['kind']})..."):
+            for attempt in range(1, MAX_ATTEMPTS + 1):
+                attempts = attempt
+                try:
+                    sql_raw, expl = generate(g["question"], feedback)
+                    sql = strip_sql(sql_raw)
+                    got = run_sandboxed(con, sql)
+                    exec_ok = True
+                    error = None
+                except Exception as e:  # noqa: BLE001
+                    error = f"{type(e).__name__}: {str(e)[:400]}"
+                    feedback = f"Error: {error}\nSQL attempted: {sql_raw if 'sql_raw' in locals() else ''}"
+                    exec_ok = False
+                    continue
+                matched, match_msg = compare_question(g, got)
+                if matched:
+                    break
+                # Mismatched numbers are scored as a failure; only SQL errors are retried
                 break
-            # Mismatched numbers are scored as a failure; only SQL errors are retried
-            break
         latency_ms = (time.perf_counter() - t0) * 1000
         results.append({
             "id": g["id"], "kind": g["kind"], "question": g["question"],
@@ -398,9 +400,16 @@ def main() -> None:
             "expected_preview": g["expected"].head(3).to_dict(orient="records"),
             "got_preview": got.head(3).to_dict(orient="records") if got is not None else None,
         })
-        flag = "PASS" if (exec_ok and matched) else ("EXEC-ONLY" if exec_ok else "FAIL")
-        print(f"  {g['id']:<4} {g['kind']:<11} {flag:<9} attempts={attempts}  {latency_ms:7.0f} ms  "
-              f"{'' if matched else (match_msg or error or '')[:140]}")
+
+    res_rows = []
+    for r in results:
+        flag = "PASS" if (r["exec_ok"] and r["matched"]) else ("EXEC-ONLY" if r["exec_ok"] else "FAIL")
+        note = "" if r["matched"] else (r["match_msg"] or r["error"] or "")[:140]
+        res_rows.append([r["id"], r["kind"], flag, str(r["attempts"]),
+                         f"{r['latency_ms']:,.0f}", "—" if r["rows_returned"] is None else f"{r['rows_returned']:,}",
+                         note or "—"])
+    cli.table("Per-Question Results", ["ID", "Kind", "Result", "Attempts", "Latency (ms)", "Rows", "Note"],
+              res_rows, aligns={"Result": "center", "Attempts": "right", "Latency (ms)": "right", "Rows": "right"})
 
     n = len(results)
     n_exec = sum(r["exec_ok"] for r in results)
@@ -421,16 +430,24 @@ def main() -> None:
         "retries_used": int(sum(r["attempts"] - 1 for r in results)),
         "results": results,
     }
-    print("\n=== NL-to-SQL BENCHMARK ===")
-    print(f"mode: {summary['mode']}   model: {summary['model']}")
-    print(f"execution success : {n_exec}/{n} = {summary['execution_success_rate_pct']}%")
-    print(f"exact match (all) : {n_match}/{n} = {summary['exact_match_rate_pct']}%")
-    print(f"  official Q1-Q12 : {sum(r['matched'] for r in off)}/{len(off)} = {summary['official_12_match_rate_pct']}%")
-    print(f"  adversarial     : {sum(r['matched'] for r in adv)}/{len(adv)} = {summary['adversarial_match_rate_pct']}%")
-    print(f"latency           : mean {summary['mean_latency_ms']:.0f} ms, median {summary['median_latency_ms']:.0f} ms; retries {summary['retries_used']}")
+    cli.kv_table(f"NL-to-SQL Benchmark — {summary['mode']} — model: {summary['model']}", [
+        ("Execution success", f"{n_exec}/{n} = {summary['execution_success_rate_pct']}%"),
+        ("Exact match (all)", f"{n_match}/{n} = {summary['exact_match_rate_pct']}%"),
+        ("Official Q1–Q12 match", f"{sum(r['matched'] for r in off)}/{len(off)} = {summary['official_12_match_rate_pct']}%"),
+        ("Adversarial match", f"{sum(r['matched'] for r in adv)}/{len(adv)} = {summary['adversarial_match_rate_pct']}%"),
+        ("Mean latency", f"{summary['mean_latency_ms']:,.0f} ms"),
+        ("Median latency", f"{summary['median_latency_ms']:,.0f} ms"),
+        ("Self-correction retries used", f"{summary['retries_used']}"),
+    ])
 
     if args.selftest:
-        print("\nSELF-TEST ONLY: harness validated; no files written (run live with GEMINI_API_KEY for benchmark outputs).")
+        cli.verdict_panel(
+            "NL-to-SQL Harness Self-Test",
+            f"STUB GENERATOR {n_match}/{n} EXACT MATCH — HARNESS VALIDATED",
+            ["No files written; no LLM called.",
+             "Run live with GEMINI_API_KEY (or GOOGLE_API_KEY) to write results/nl2sql.json and reports/nl2sql.md."],
+            ok=bool(n_match == n),
+        )
         if n_match != n:
             raise SystemExit("selftest failed: stub did not match its own gold answers")
         return
@@ -476,7 +493,15 @@ def main() -> None:
            "- **Self-correction:** if the model's SQL errors or is rejected by the sandbox, the error is fed back and the model "
            f"retries (max {MAX_ATTEMPTS - 1} retries). A valid query with a wrong number is scored as a mismatch, not retried.", ""]
     (REPORTS / "nl2sql.md").write_text("\n".join(md), encoding="utf-8")
-    print("\nwritten -> results/nl2sql.json, reports/nl2sql.md")
+    cli.verdict_panel(
+        "NL-to-SQL Live Benchmark",
+        f"EXACT MATCH {summary['exact_match_rate_pct']}% ({n_match}/{n}) — model {summary['model']}",
+        [f"Official Q1–Q12 match {summary['official_12_match_rate_pct']}%; adversarial {summary['adversarial_match_rate_pct']}%",
+         f"Execution success {summary['execution_success_rate_pct']}%; retries used {summary['retries_used']}",
+         "Outputs: results/nl2sql.json, reports/nl2sql.md"],
+        ok=bool(n_match == n),
+    )
+    cli.written("results/nl2sql.json", "reports/nl2sql.md")
     con.close()
 
 

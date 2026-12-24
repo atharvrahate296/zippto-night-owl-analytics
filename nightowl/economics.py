@@ -13,6 +13,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from . import cli
 from .config import DUCKDB_PATH, ORDERS_PARQUET, RAW_DIR, REPORTS, RESULTS, ROOT, load_costs
 
 BANDS = ["00-04", "04-06", "06-22", "22-24"]
@@ -207,7 +208,10 @@ def main() -> None:
               and abs(r.rider_cost - float(s["rider_cost"])) < 0.011
               and abs(r.packaging_cost - float(s["packaging_cost"])) < 0.011)
         parity = parity and ok
-    print(f"SQL cross-check (v_margin_lines vs pandas band table): {'PASS' if parity else 'FAIL'}")
+    cli.kv_table("SQL Cross-Check (v_margin_lines vs pandas band table)", [
+        ("Editable band aggregation", "PASS" if parity else "FAIL"),
+        ("Result", "SQL == pandas" if parity else "MISMATCH — see reports/economics.md"),
+    ])
 
     out = {
         "store_night_spine": {k: meta[k] for k in ("spine_rows", "nights", "stores_night_enabled",
@@ -311,21 +315,74 @@ def main() -> None:
     ]
     (REPORTS / "economics.md").write_text("\n".join(md), encoding="utf-8")
 
-    print("=== UNIT ECONOMICS (since launch) ===")
-    for win in ("night", "day"):
-        w = wf[win]
-        print(f"{win:<5} orders={w['delivered_orders']:,}  gmv={w['gmv']:,.2f}  net_rev={w['net_revenue']:,.2f}  "
-              f"rider={w['rider_cost']:,.2f}  pack={w['packaging_cost']:,.2f}  store={w['night_store_cost']:,.2f}  "
-              f"CM={w['contribution_margin']:,.2f}  CM/order={w['cm_per_order']:,.2f}")
-    print("\nby hour band:")
-    print(bands[["hour_band", "delivered_orders", "net_revenue", "night_store_cost", "contribution_margin", "cm_per_order"]].to_string(index=False))
-    print("\nby city (night):")
-    print(city_tbl[["city", "night_delivered_orders", "night_orders_per_store_night", "contribution_margin", "cm_per_night_order"]].to_string(index=False))
-    print("\nbreak-even by city:")
-    print(be[["city", "current_orders_per_store_night", "breakeven_orders_per_store_night", "current_aov", "breakeven_aov",
-              "current_delivery_fee_per_order", "breakeven_delivery_fee_per_order"]].to_string(index=False))
-    print(f"\noverall night break-even: {overall_be}")
-    print("written -> results/economics.json, reports/economics.md")
+    def money(v):
+        fv = float(v)
+        return f"-₹{abs(fv):,.2f}" if fv < 0 else f"₹{fv:,.2f}"
+
+    wf_df = pd.DataFrame([
+        {"metric": "Delivered orders", "night": wf["night"]["delivered_orders"], "day": wf["day"]["delivered_orders"]},
+        {"metric": "GMV (delivered, gross)", "night": wf["night"]["gmv"], "day": wf["day"]["gmv"]},
+        {"metric": "Net goods margin (22%)", "night": wf["night"]["net_goods_margin"], "day": wf["day"]["net_goods_margin"]},
+        {"metric": "Delivery fees", "night": wf["night"]["delivery_fee"], "day": wf["day"]["delivery_fee"]},
+        {"metric": "Refund impact", "night": wf["night"]["refund_impact_on_net_revenue"], "day": wf["day"]["refund_impact_on_net_revenue"]},
+        {"metric": "Net revenue", "night": wf["night"]["net_revenue"], "day": wf["day"]["net_revenue"]},
+        {"metric": "Rider cost", "night": wf["night"]["rider_cost"], "day": wf["day"]["rider_cost"]},
+        {"metric": "Packaging cost", "night": wf["night"]["packaging_cost"], "day": wf["day"]["packaging_cost"]},
+        {"metric": "Night store cost (fixed pool)", "night": wf["night"]["night_store_cost"], "day": wf["day"]["night_store_cost"]},
+        {"metric": "Contribution margin (total)", "night": wf["night"]["contribution_margin"], "day": wf["day"]["contribution_margin"]},
+        {"metric": "CM per order", "night": wf["night"]["cm_per_order"], "day": wf["day"]["cm_per_order"]},
+    ])
+    cli.table("Margin Waterfall — Night vs Day (since launch)",
+              ["Metric", "Night", "Day"],
+              [[r.metric,
+                f"{r.night:,}" if r.metric == "Delivered orders" else money(r.night),
+                f"{r.day:,}" if r.metric == "Delivered orders" else money(r.day)]
+               for r in wf_df.itertuples(index=False)],
+              aligns={"Night": "right", "Day": "right"})
+
+    money_cols = {c: money for c in ("gmv", "net_revenue", "rider_cost", "packaging_cost",
+                                     "night_store_cost", "contribution_margin", "cm_per_order")}
+    cli.df_table(
+        "Margin by Hour Band (since launch)",
+        bands, columns=["hour_band", "delivered_orders", "orders_pct", "gmv", "net_revenue",
+                        "rider_cost", "packaging_cost", "night_store_cost", "contribution_margin", "cm_per_order"],
+        formats={**money_cols, "delivered_orders": lambda v: f"{int(v):,}", "orders_pct": lambda v: f"{v:.2f}%"},
+    )
+    cli.df_table(
+        "Night Order Economics by City (since launch)",
+        city_tbl, columns=["city", "night_delivered_orders", "night_orders_per_store_night", "net_revenue",
+                           "rider_cost", "packaging_cost", "night_store_cost", "contribution_margin", "cm_per_night_order"],
+        formats={**money_cols, "cm_per_night_order": money, "night_delivered_orders": lambda v: f"{int(v):,}",
+                 "night_orders_per_store_night": lambda v: f"{v:.2f}"},
+    )
+    cli.df_table(
+        "Break-Even Sensitivity by City (night orders, holding current mix constant)",
+        be, columns=["city", "current_orders_per_store_night", "breakeven_orders_per_store_night",
+                     "current_aov", "breakeven_aov", "current_delivery_fee_per_order",
+                     "breakeven_delivery_fee_per_order", "variable_cm_per_order", "fixed_cost_per_night_order"],
+        formats={"current_orders_per_store_night": lambda v: f"{v:.2f}",
+                 "breakeven_orders_per_store_night": lambda v: f"{v:.2f}",
+                 "current_aov": money, "breakeven_aov": money,
+                 "current_delivery_fee_per_order": money, "breakeven_delivery_fee_per_order": money,
+                 "variable_cm_per_order": money, "fixed_cost_per_night_order": money},
+    )
+    cli.kv_table("Overall Night Break-Even (all cities pooled, 896 store-nights)", [
+        ("Variable CM per night order", money(overall_be["night_var_cm_per_order"])),
+        ("Break-even total night orders", f"{overall_be['night_breakeven_total_orders']:,.0f}"),
+        ("Break-even orders / store-night", f"{overall_be['night_breakeven_orders_per_store_night']:.2f}"),
+        ("Current orders / store-night", f"{overall_be['night_current_orders_per_store_night']:.2f}"),
+        ("Break-even AOV", money(overall_be["night_breakeven_aov"])),
+        ("Break-even delivery fee / order", money(overall_be["night_breakeven_delivery_fee_per_order"])),
+        ("Fixed night store-cost pool", money(meta["store_night_cost_total"])),
+    ])
+    cli.verdict_panel(
+        "Unit Economics & SQL Cross-Check",
+        "SQL CROSS-CHECK PASS" if parity else "SQL CROSS-CHECK FAIL",
+        [f"Night CM/order: {money(wf['night']['cm_per_order'])} vs Day: {money(wf['day']['cm_per_order'])}",
+         "Outputs: results/economics.json, reports/economics.md"],
+        ok=parity,
+    )
+    cli.written("results/economics.json", "reports/economics.md")
     if not parity:
         raise SystemExit("SQL CROSS-CHECK FAILED")
 
