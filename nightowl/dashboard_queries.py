@@ -1,6 +1,6 @@
 """Read-only DuckDB queries behind the dashboard's live filters.
 
-Run tests: python -m pytest -q tests/test_dashboard_queries.py
+Run tests: python -m pytest -q tests/test_project.py
 All functions accept a read-only DuckDB connection and never write files.
 """
 from __future__ import annotations

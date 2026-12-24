@@ -11,6 +11,7 @@ All notable changes to this project are documented here by date.
 - Added a three-test categorized priority suite in `tests/test_project.py`.
 
 ### Updated
+- Updated dashboard UI with a refined light palette, grouped cards, clearer controls and tooltip/expander-based detail instead of static answer captions.
 - Updated dashboard Ask-the-Data to fall back to offline reference SQL for gold-set questions when live Gemini fails (for example 503 high-demand errors).
 - Updated `README.md` to a concise, current project summary with setup, dashboard key settings and verification steps.
 - Updated `docs/METHODOLOGY.md`, `context.md` and `.github/workflows/ci.yml` for the three-test suite and Gemini key configuration.

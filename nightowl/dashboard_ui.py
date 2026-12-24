@@ -1,7 +1,7 @@
 """Pure presentation helpers for the Streamlit dashboard.
 
 Kept free of Streamlit imports so labels, SQL lookup and table shaping can be
-unit-tested. Run tests: python -m pytest -q tests/test_dashboard_ui.py
+unit-tested. Run tests: python -m pytest -q tests/test_project.py
 """
 from __future__ import annotations
 

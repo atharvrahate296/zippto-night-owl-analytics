@@ -95,7 +95,7 @@ With the workspace `env/`, prefix commands with `.\env\Scripts\python.exe`; in a
 .\env\Scripts\python.exe -m streamlit run app/dashboard.py
 ```
 
-The dashboard is a read-only presentation layer over `results/*.json`, `results/forecast.csv` and DuckDB, with a light theme configured in `.streamlit/config.toml`. Sidebar filters (city, weeks 9–16, hour band: 00–04 Night / 04–06 / 06–22 Day / 22–24, experiment group) drive live KPIs, weekly charts, city economics and daily trends. Tabs cover Overview (KPIs, Q1–Q12 answer/SQL browser, waterfall, CFO what-if lab), Experiment (ITT, novelty, subgroups, halo), Forecast (series-synced fan chart and model benchmark) and Ask the Data. If the warehouse is missing, the app builds it on first load.
+The dashboard is a read-only presentation layer over `results/*.json`, `results/forecast.csv` and DuckDB, with a light theme configured in `.streamlit/config.toml`. Sidebar filters (city, weeks 9–16, hour band: 00–04 Night / 04–06 / 06–22 Day / 22–24, experiment group) drive live KPIs, weekly charts, city economics and daily trends. The four tabs are arranged around grouped cards and expandable detail: Overview (KPIs, trends, waterfall, CFO what-if lab, city tables behind expanders, Q1–Q12 answer/SQL browser), Experiment (ITT, novelty, subgroups, halo), Forecast (series-synced fan chart and model benchmark) and Ask the Data. Charts favour tooltips, toggles and expanders over static answer captions. If the warehouse is missing, the app builds it on first load.
 
 ### Gemini API key and settings
 
@@ -104,7 +104,7 @@ Ask-the-Data works offline for gold-set questions using reference SQL. To enable
 1. Copy `.env.example` to `.env` and fill in `GEMINI_API_KEY` (optionally `GOOGLE_API_KEY` as fallback and `GEMINI_MODEL`).
 2. Alternatively set `GEMINI_API_KEY` in the process environment or add it to `.streamlit/secrets.toml` for server/Cloud deployments.
 
-A key entered in **Settings** is kept only in the browser session and overrides the server default. `.env` and `.streamlit/secrets.toml` are gitignored; `.env.example` documents the required variables. No environment or secret file is committed. If live Gemini fails after retries (for example a temporary 503 `UNAVAILABLE` error), gold-set questions fall back to the offline reference SQL and display an explanatory note. If a live Gemini call fails after retries (for example a temporary 503 demand error), gold-set questions automatically return the offline reference SQL and answer with an explanatory note.
+A key entered in **Settings** is kept only in the browser session and overrides the server default. `.env` and `.streamlit/secrets.toml` are gitignored; `.env.example` documents the required variables. No environment or secret file is committed. If live Gemini fails after retries (for example a temporary 503 `UNAVAILABLE` error), gold-set questions fall back to the offline reference SQL and display an explanatory note.
 
 ## Verification
 

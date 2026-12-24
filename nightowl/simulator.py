@@ -1,6 +1,6 @@
 """Pure CFO footprint/pricing simulator math for the dashboard and tests.
 
-Run tests: python -m pytest -q tests/test_simulator.py
+Run tests: python -m pytest -q tests/test_project.py
 Reads results/economics.json only through values passed in; writes nothing.
 """
 from __future__ import annotations
