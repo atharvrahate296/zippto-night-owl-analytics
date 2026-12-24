@@ -66,7 +66,17 @@ def get_con():
     if not DUCKDB_PATH.exists():
         with st.spinner("First run: building the cleaned DuckDB warehouse from data/raw/orders.csv ..."):
             subprocess.run([sys.executable, "-m", "nightowl.clean"], cwd=str(ROOT), check=True)
-    return duckdb.connect(str(DUCKDB_PATH), read_only=True)
+            subprocess.run([sys.executable, "-m", "nightowl.questions"], cwd=str(ROOT), check=True)
+    con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
+    has_views = con.execute(
+        "SELECT COUNT(*) FROM duckdb_views() WHERE view_name IN ('cost_sheet', 'q01')"
+    ).fetchone()[0]
+    if has_views < 2:
+        con.close()
+        with st.spinner("Initializing SQL views in DuckDB warehouse ..."):
+            subprocess.run([sys.executable, "-m", "nightowl.questions"], cwd=str(ROOT), check=True)
+        con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
+    return con
 
 
 @st.cache_data

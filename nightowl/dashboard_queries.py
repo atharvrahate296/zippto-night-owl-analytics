@@ -9,6 +9,8 @@ from typing import Any
 
 import pandas as pd
 
+from .config import load_costs
+
 CITY_ORDER = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 HOUR_BAND_BOUNDS: dict[str, tuple[int, int]] = {
     "00-04": (0, 3),
@@ -63,19 +65,21 @@ def filtered_unit_economics(
         "o.week_num BETWEEN ? AND ?",
         *where,
     ]
-    params = [weeks[0], weeks[1], *params]
+    costs = load_costs()
+    gm = float(costs["gross_margin_on_goods"])
+    pkg = float(costs["packaging_cost_per_order"])
+    params = [gm, pkg, weeks[0], weeks[1], *params]
     df = con.execute(f"""
         SELECT
           o.city,
           COUNT(*) FILTER (WHERE o.status = 'DELIVERED') AS delivered_orders,
           ROUND(SUM(CASE WHEN o.status IN ('DELIVERED', 'REFUNDED')
-                         THEN cs.gross_margin_on_goods * (o.gmv - o.discount) + o.delivery_fee
+                         THEN ? * (o.gmv - o.discount) + o.delivery_fee
                          ELSE 0 END), 2) AS net_revenue,
           ROUND(SUM(CASE WHEN o.status = 'DELIVERED' THEN r.rider_cost_per_order ELSE 0 END), 2) AS rider_cost,
-          ROUND(SUM(CASE WHEN o.status = 'DELIVERED' THEN cs.packaging_cost_per_order ELSE 0 END), 2) AS packaging_cost
+          ROUND(SUM(CASE WHEN o.status = 'DELIVERED' THEN ? ELSE 0 END), 2) AS packaging_cost
         FROM orders_clean o
         LEFT JOIN cost_rider_by_hour r ON r.hour = o.hour_ist
-        CROSS JOIN (SELECT gross_margin_on_goods, packaging_cost_per_order FROM cost_sheet) cs
         {join}
         WHERE {' AND '.join(where)}
         GROUP BY 1
