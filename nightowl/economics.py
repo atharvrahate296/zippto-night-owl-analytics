@@ -208,6 +208,34 @@ def main() -> None:
               and abs(r.rider_cost - float(s["rider_cost"])) < 0.011
               and abs(r.packaging_cost - float(s["packaging_cost"])) < 0.011)
         parity = parity and ok
+    def money(v):
+        fv = float(v)
+        return f"-₹{abs(fv):,.2f}" if fv < 0 else f"₹{fv:,.2f}"
+
+    cli.metric_strip("Night Owl unit economics — since launch (weeks 9–16)", [
+        ("Night CM / order", money(wf["night"]["cm_per_order"]), "after the fixed store-night pool"),
+        ("Variable CM / order", money(overall_be["night_var_cm_per_order"]), "before fixed pool"),
+        ("Fixed store-night pool", f"₹{pool_total / 1e5:,.1f} L",
+         f"{meta['stores_night_enabled']} stores × {meta['nights']} nights"),
+        ("Break-even volume", f"{overall_be['night_breakeven_orders_per_store_night']:.2f}/store-night",
+         f"current {overall_be['night_current_orders_per_store_night']:.2f}"),
+        ("Day CM / order", money(wf["day"]["cm_per_order"]), "benchmark for contrast"),
+    ])
+    cli.bars(
+        "Night contribution margin per order by city (₹)",
+        [(r.city, float(r.cm_per_night_order), money(r.cm_per_night_order))
+         for r in city_tbl.sort_values("cm_per_night_order").itertuples(index=False)],
+        signed=True, width=28, fmt=lambda v: f"{v:,.2f}",
+    )
+    losing = int((city_tbl["cm_per_night_order"] < 0).sum())
+    closest = city_tbl.sort_values("cm_per_night_order", ascending=False)["city"].head(2).tolist()
+    cli.insight("Reading the economics", [
+        "Night orders are variable-margin positive before the fixed pool; the full pool turns total night CM negative.",
+        f"{losing} of {len(city_tbl)} cities lose money on night orders; {' and '.join(closest)} are closest to break-even.",
+        f"Break-even needs {overall_be['night_breakeven_orders_per_store_night']:.2f} orders/store-night vs "
+        f"{overall_be['night_current_orders_per_store_night']:.2f} actual; break-even AOV "
+        f"{money(overall_be['night_breakeven_aov'])} or fee {money(overall_be['night_breakeven_delivery_fee_per_order'])}.",
+    ])
     cli.kv_table("SQL Cross-Check (v_margin_lines vs pandas band table)", [
         ("Editable band aggregation", "PASS" if parity else "FAIL"),
         ("Result", "SQL == pandas" if parity else "MISMATCH — see reports/economics.md"),
@@ -314,10 +342,6 @@ def main() -> None:
         "break-even delivery fee adds the gap to the current average fee. Refund GMV is held at current per-order level._",
     ]
     (REPORTS / "economics.md").write_text("\n".join(md), encoding="utf-8")
-
-    def money(v):
-        fv = float(v)
-        return f"-₹{abs(fv):,.2f}" if fv < 0 else f"₹{fv:,.2f}"
 
     wf_df = pd.DataFrame([
         {"metric": "Delivered orders", "night": wf["night"]["delivered_orders"], "day": wf["day"]["delivered_orders"]},

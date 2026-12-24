@@ -38,18 +38,18 @@
         "treat_post": 1991.3396985496256,
         "control_post": 1963.944417759066
       },
-      "treat_coef": -11.131187025851059,
+      "treat_coef": -11.131187025851062,
       "post_coef": -8.966214237903817,
-      "did_coef": 38.526467816409856,
-      "did_se_cluster": 16.343371888502073,
-      "did_p": 0.018407648698987627,
+      "did_coef": 38.52646781640986,
+      "did_se_cluster": 16.343371888502055,
+      "did_p": 0.018407648698987474,
       "did_ci95": [
-        6.494047529001428,
-        70.55888810381828
+        6.494047529001463,
+        70.55888810381826
       ],
       "naive_post_diff": 27.395280790559582,
       "naive_pp_relative": 1.3949112074067056,
-      "did_pp_relative": 1.961688297694799,
+      "did_pp_relative": 1.9616882976947994,
       "n_obs": 84000,
       "n_clusters": 42000
     },
@@ -110,7 +110,7 @@
         "group": "free_delivery",
         "period": "pre",
         "orders": 71893,
-        "aov": 575.7114424213763
+        "aov": 575.7114424213762
       },
       {
         "group": "free_delivery",
@@ -161,7 +161,7 @@
     "n_non_adopters": 28469,
     "propensity_model": "logistic regression on pre_orders, pre_gmv, pre_aov, pre_active_weeks, pre_recent_orders, tenure_months, city dummies",
     "auc": 0.5105070546074881,
-    "caliper_logit": 0.007363574799886615,
+    "caliper_logit": 0.007363574799886626,
     "att": {
       "n_pairs": 7773,
       "n_treat_unmatched": 2,
@@ -175,7 +175,7 @@
       ],
       "paired_t": 0.03964352279401991,
       "p": 0.9683783467696232,
-      "att_post_day_gmv": 0.3563398945066201,
+      "att_post_day_gmv": 0.35633989450662384,
       "att_post_day_gmv_ci95": [
         -56.7551297761482,
         56.11727708092108
@@ -274,8 +274,8 @@
   "verdict": {
     "did_day_orders_pp": 1.1451426326618757,
     "did_day_orders_p": 0.1251597649163029,
-    "did_day_gmv_pp": 1.961688297694799,
-    "did_day_gmv_p": 0.018407648698987627,
+    "did_day_gmv_pp": 1.9616882976947994,
+    "did_day_gmv_p": 0.018407648698987474,
     "psm_att_orders": 0.0019297568506368198,
     "psm_att_p": 0.9683783467696232,
     "naive_att_orders": -0.002366769111638245

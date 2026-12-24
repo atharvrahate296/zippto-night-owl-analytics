@@ -189,6 +189,14 @@ def main() -> None:
         ("Dimensions", f"customers={d['customers_rows']:,}, experiment={d['experiment_rows']:,}, "
                        f"stores={d['stores_rows']}, night-enabled={d['night_enabled_stores']}, riders={d['riders_rows']}"),
     ]
+    cli.metric_strip("Raw Data Profile — Headline", [
+        ("Raw order rows", f"{o['raw_rows']:,}", "data/raw/orders.csv"),
+        ("Unique order IDs", f"{o['unique_order_ids']:,}", f"duplicated IDs {o['duplicated_order_ids']:,}"),
+        ("Exact duplicate rows", f"{o['exact_duplicate_rows']:,}", f"test rows {o['test_rows']:,}"),
+        ("UTC-stamped rows", f"{o['utc_stamped_rows']:,}", f"legacy_pos={o['by_source_system'].get('legacy_pos', 0):,}"),
+        ("Refunds matched", f"{o['refunds_matched_to_parent']:,}", f"R-suffix={o['refunds_with_R_suffix']:,}"),
+        ("Checks passed", f"{sum(1 for c in checks.values() if c['pass'])}/{len(checks)}", "context.md reconciliation"),
+    ])
     cli.kv_table("Raw Data Summary", raw_rows)
 
     check_df = pd.DataFrame([

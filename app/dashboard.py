@@ -11,6 +11,8 @@ import os
 import re
 import subprocess
 import sys
+import warnings
+from html import escape as html_escape
 from pathlib import Path
 
 import altair as alt
@@ -40,6 +42,7 @@ from nightowl.dashboard_ui import (  # noqa: E402
     INTEGER_LABELS,
     MONEY_LABELS,
     PERCENT_LABELS,
+    QUESTION_TITLES,
     RATE_LABELS,
     filter_summary,
     question_ids,
@@ -55,6 +58,7 @@ from nightowl.simulator import PRESETS, simulate_footprint  # noqa: E402
 st.set_page_config(page_title="Zippto Night Owl · Analytics", page_icon="🌙", layout="wide")
 
 NIGHT, DAY, POS, NEG, NEUTRAL = "#245B8A", "#E9A13B", "#2A9D8F", "#D1495B", "#7C8798"
+INK, MUTED = "#17212B", "#5D6B7A"
 SERIES_OPTIONS = ["Total", "Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 CITY_ORDER = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 QUESTION_SQL = question_sql_map(ROOT / "sql" / "business_questions.sql")
@@ -66,17 +70,7 @@ def get_con():
     if not DUCKDB_PATH.exists():
         with st.spinner("First run: building the cleaned DuckDB warehouse from data/raw/orders.csv ..."):
             subprocess.run([sys.executable, "-m", "nightowl.clean"], cwd=str(ROOT), check=True)
-            subprocess.run([sys.executable, "-m", "nightowl.questions"], cwd=str(ROOT), check=True)
-    con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
-    has_views = con.execute(
-        "SELECT COUNT(*) FROM duckdb_views() WHERE view_name IN ('cost_sheet', 'q01')"
-    ).fetchone()[0]
-    if has_views < 2:
-        con.close()
-        with st.spinner("Initializing SQL views in DuckDB warehouse ..."):
-            subprocess.run([sys.executable, "-m", "nightowl.questions"], cwd=str(ROOT), check=True)
-        con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
-    return con
+    return duckdb.connect(str(DUCKDB_PATH), read_only=True)
 
 
 @st.cache_data
@@ -206,6 +200,505 @@ def answer_column_config(df: pd.DataFrame) -> dict:
     return cfg
 
 
+def _two_group_bars(
+    df: pd.DataFrame,
+    label_col: str,
+    label_title: str,
+    value_col: str,
+    y_title: str,
+    color_map: dict[str, str],
+    *,
+    label_fmt: str = "{:,.2f}",
+    y_min: float | None = None,
+    y_max: float | None = None,
+    tooltip: list | None = None,
+    height: int = 205,
+):
+    """Vertical comparison bars with value labels and a zero baseline when needed."""
+    cats = list(color_map)
+    data = df.copy()
+    values = data[value_col].astype(float)
+    fmt = label_fmt if callable(label_fmt) else (lambda v, f=label_fmt: f.format(v))
+    data["_label"] = [fmt(v) for v in values]
+    lo, hi = float(values.min()), float(values.max())
+    domain_min = y_min if y_min is not None else (lo * 1.36 if lo < 0 else 0.0)
+    domain_max = y_max if y_max is not None else (hi * 1.24 if hi > 0 else 1.0)
+    if domain_max <= domain_min:
+        domain_max = domain_min + 1.0
+    base = alt.Chart(data).encode(
+        x=alt.X(f"{label_col}:N", sort=cats, title=None,
+                axis=alt.Axis(labelAngle=0, labelLimit=160)),
+        y=alt.Y(f"{value_col}:Q", title=y_title,
+                scale=alt.Scale(domain=[domain_min, domain_max])),
+    )
+    bars = base.mark_bar(cornerRadius=4, size=58).encode(
+        color=alt.Color(f"{label_col}:N",
+                        scale=alt.Scale(domain=cats, range=[color_map[c] for c in cats]),
+                        legend=None),
+        tooltip=[alt.Tooltip(f"{label_col}:N", title=label_title), *(tooltip or [])],
+    )
+    pos = data[data[value_col].astype(float) >= 0]
+    neg = data[data[value_col].astype(float) < 0]
+    label_layers = []
+    if not pos.empty:
+        label_layers.append(
+            alt.Chart(pos).mark_text(fontSize=11, fontWeight="bold", color=INK, dy=-10).encode(
+                x=alt.X(f"{label_col}:N", sort=cats), y=f"{value_col}:Q", text="_label:N",
+            )
+        )
+    if not neg.empty:
+        label_layers.append(
+            alt.Chart(neg).mark_text(fontSize=11, fontWeight="bold", color=INK, dy=14).encode(
+                x=alt.X(f"{label_col}:N", sort=cats), y=f"{value_col}:Q", text="_label:N",
+            )
+        )
+    return alt.layer(bars, *label_layers).properties(height=height)
+
+
+def _two_window_bars(rows: pd.DataFrame, value_col: str, y_title: str,
+                     label_fmt: str, tooltip: list, *, y_max: float | None = None):
+    """Bar comparison for night vs day answer rows."""
+    data = rows.copy()
+    data["window"] = data["order_window"].str.title()
+    color_map = {"Day": DAY, "Night": NIGHT}
+    return _two_group_bars(
+        data, "window", "Window", value_col, y_title, color_map,
+        label_fmt=label_fmt, y_max=y_max, tooltip=tooltip,
+    )
+
+
+def question_chart(qid: str, qa: dict, answers: dict):
+    """Question-specific Altair visual built from one canonical answer's rows."""
+    rows = pd.DataFrame(qa.get("rows", []))
+    if rows.empty:
+        return None
+
+    if qid == "q02":
+        data = rows.sort_values("net_gmv", ascending=True).copy()
+        data["net_cr"] = data["net_gmv"] / 1e7
+        data["_label"] = data["net_cr"].map(lambda v: f"₹{v:.2f} Cr")
+        cities = data["city"].tolist()
+        base = alt.Chart(data).encode(
+            y=alt.Y("city:N", sort=cities, title=None),
+            x=alt.X("net_cr:Q", title="Net GMV since launch (₹ crore)",
+                    scale=alt.Scale(domain=[0, float(data["net_cr"].max()) * 1.3])),
+        )
+        bars = base.mark_bar(color=NIGHT, cornerRadius=4, size=22).encode(
+            tooltip=[alt.Tooltip("city:N", title="City"),
+                     alt.Tooltip("delivered_orders:Q", title="Delivered orders", format=","),
+                     alt.Tooltip("delivered_gmv:Q", title="Delivered GMV (₹)", format=",.0f"),
+                     alt.Tooltip("refund_gmv:Q", title="Refund GMV (₹)", format=",.0f"),
+                     alt.Tooltip("net_gmv:Q", title="Net GMV (₹)", format=",.0f")])
+        labels = base.mark_text(align="left", dx=5, color=INK, fontWeight="bold",
+                                fontSize=11).encode(text="_label:N")
+        return (bars + labels).properties(height=200)
+
+    if qid == "q03":
+        r = rows.iloc[0]
+        total = float(r["delivered_orders_since_launch"])
+        night = float(r["night_orders"])
+        data = pd.DataFrame({
+            "window": ["Night (00:00–03:59)", "Day (04:00–23:59)"],
+            "orders": [night, total - night],
+        })
+        data["share_pct"] = 100.0 * data["orders"] / total
+        data["_label"] = data["share_pct"].map(lambda v: f"{v:.2f}%")
+        cats = data["window"].tolist()
+        base = alt.Chart(data).encode(
+            y=alt.Y("window:N", sort=cats, title=None),
+            x=alt.X("share_pct:Q", title="Share of delivered orders since launch (%)",
+                    scale=alt.Scale(domain=[0, 116]),
+                    axis=alt.Axis(values=[0, 20, 40, 60, 80, 100])),
+        )
+        bars = base.mark_bar(cornerRadius=4, size=24).encode(
+            color=alt.Color("window:N", scale=alt.Scale(domain=cats, range=[NIGHT, "#C9D3DF"]),
+                            legend=None),
+            tooltip=[alt.Tooltip("window:N", title="Window"),
+                     alt.Tooltip("orders:Q", title="Delivered orders", format=","),
+                     alt.Tooltip("share_pct:Q", title="Share (%)", format=".2f")])
+        labels = base.mark_text(align="left", dx=5, color=INK, fontWeight="bold",
+                                fontSize=11).encode(text="_label:N")
+        return (bars + labels).properties(height=175)
+
+    if qid == "q04":
+        return _two_window_bars(
+            rows, "aov_gmv", "Average order value (₹)", "₹{:,.2f}",
+            [alt.Tooltip("delivered_orders:Q", title="Delivered orders", format=",")],
+        )
+
+    if qid == "q05":
+        return _two_window_bars(
+            rows, "on_time_pct", "On-time delivery rate (%)", "{:.2f}%",
+            [alt.Tooltip("delivered_orders:Q", title="Delivered orders", format=",")],
+            y_max=100,
+        )
+
+    if qid == "q06":
+        data = rows.copy()
+        data["window"] = data["order_window"].str.title()
+        return _two_group_bars(
+            data, "window", "Window", "cm_per_order", "Contribution margin per order (₹)",
+            {"Day": DAY, "Night": NIGHT},
+            label_fmt=lambda v: (f"−₹{abs(v):,.2f}" if v < 0 else f"₹{v:,.2f}"),
+            tooltip=[alt.Tooltip("net_revenue:Q", title="Net revenue (₹)", format=",.0f"),
+                     alt.Tooltip("rider_cost:Q", title="Rider cost (₹)", format=",.0f"),
+                     alt.Tooltip("packaging_cost:Q", title="Packaging cost (₹)", format=",.0f"),
+                     alt.Tooltip("night_store_cost:Q", title="Fixed store pool (₹)", format=",.0f")],
+        )
+
+    if qid == "q07":
+        data = rows.sort_values("cm_per_night_order", ascending=True).copy()
+        data["_label"] = data["cm_per_night_order"].map(
+            lambda v: f"−₹{abs(v):,.2f}" if v < 0 else f"₹{v:,.2f}")
+        worst = data.iloc[0]["city"]
+        cities = data["city"].tolist()
+        lo = float(data["cm_per_night_order"].min())
+        base = alt.Chart(data).encode(
+            y=alt.Y("city:N", sort=cities, title=None),
+            x=alt.X("cm_per_night_order:Q", title="Night contribution margin per order (₹)",
+                    scale=alt.Scale(domain=[lo * 1.36, 4])),
+        )
+        bars = base.mark_bar(cornerRadius=4, size=22).encode(
+            color=alt.Color("city:N", scale=alt.Scale(
+                domain=cities,
+                range=[NEG if c == worst else "#D9A3AC" for c in cities]), legend=None),
+            tooltip=[alt.Tooltip("city:N", title="City"),
+                     alt.Tooltip("night_delivered_orders:Q", title="Night orders", format=","),
+                     alt.Tooltip("contribution_margin_total:Q", title="Night CM (₹)", format=",.0f"),
+                     alt.Tooltip("cm_per_night_order:Q", title="CM / order (₹)", format=",.2f")])
+        labels = base.mark_text(align="right", dx=-5, color=INK, fontWeight="bold",
+                                fontSize=11).encode(text="_label:N")
+        return (bars + labels).properties(height=200)
+
+    if qid == "q08":
+        r = rows.iloc[0]
+        total_c = int(r["night_customers"])
+        repeat_c = int(r["repeat_customers"])
+        repeat_pct = float(r["night_repeat_rate_pct"])
+        one_pct = max(0.0, 100.0 - repeat_pct)
+        data = pd.DataFrame({
+            "group": ["Night customers", "Night customers"],
+            "segment": ["Repeat (2+ nights)", "One-time (1 night)"],
+            "start": [0.0, repeat_pct], "end": [repeat_pct, 100.0],
+            "pct": [repeat_pct, one_pct],
+            "customers": [repeat_c, max(0, total_c - repeat_c)],
+        })
+        data["mid"] = (data["start"] + data["end"]) / 2
+        data["_label"] = data["pct"].map(lambda v: f"{v:.2f}%")
+        segs = data["segment"].tolist()
+        base = alt.Chart(data).encode(
+            y=alt.Y("group:N", title=None, axis=alt.Axis(labels=False, ticks=False, domain=False)),
+            x=alt.X("start:Q", title="Share of night customers (%)",
+                    scale=alt.Scale(domain=[0, 100])),
+            x2="end:Q",
+        )
+        bars = base.mark_bar(height=42, cornerRadius=4).encode(
+            color=alt.Color("segment:N", scale=alt.Scale(
+                domain=segs, range=[POS, "#DCE4EE"]),
+                legend=alt.Legend(title=None, orient="top")),
+            tooltip=[alt.Tooltip("segment:N", title="Customer group"),
+                     alt.Tooltip("customers:Q", title="Customers", format=","),
+                     alt.Tooltip("pct:Q", title="Share (%)", format=".2f")])
+        labels = alt.Chart(data).mark_text(fontSize=11, fontWeight="bold").encode(
+            y=alt.Y("group:N", title=None),
+            x=alt.X("mid:Q", scale=alt.Scale(domain=[0, 100])),
+            text="_label:N",
+            color=alt.Color("segment:N", scale=alt.Scale(
+                domain=segs, range=["#FFFFFF", "#425466"]), legend=None),
+        )
+        return (bars + labels).properties(height=120)
+
+    if qid == "q09":
+        return _two_window_bars(
+            rows, "refund_rate_pct", "Refund rate (% of delivered GMV)", "{:.2f}%",
+            [alt.Tooltip("refunded_gmv:Q", title="Refunded GMV (₹)", format=",.0f"),
+             alt.Tooltip("delivered_gmv:Q", title="Delivered GMV (₹)", format=",.0f")],
+        )
+
+    if qid == "q12":
+        by_group = rows.set_index("experiment_group")
+        order = [g for g in ("free_delivery", "control") if g in by_group.index]
+        data = pd.DataFrame({
+            "group": ["free_delivery (treat)" if g == "free_delivery" else "control" for g in order],
+            "_rate": [float(by_group.loc[g, "night_orders_per_assigned_user"]) for g in order],
+            "_users": [int(by_group.loc[g, "assigned_users"]) for g in order],
+            "_orders": [int(by_group.loc[g, "night_orders"]) for g in order],
+        })
+        return _two_group_bars(
+            data, "group", "Experiment group", "_rate", "Night orders per assigned user",
+            {"free_delivery (treat)": NIGHT, "control": DAY},
+            label_fmt="{:.4f}",
+            tooltip=[alt.Tooltip("_users:Q", title="Assigned users", format=","),
+                     alt.Tooltip("_orders:Q", title="Night orders", format=",")],
+            height=200,
+        )
+    return None
+
+
+def _normalise_question(text: str) -> str:
+    return re.sub(r"^\s*q\s*\d+\s*[\.\:\-–]?\s*", "", str(text).strip(), flags=re.I).strip().lower()
+
+
+def match_question_id(question: str, answers: dict) -> str | None:
+    """Map a gold-set question string (with or without its Qn prefix) to q01..q12."""
+    target = _normalise_question(question)
+    for qid, qa in answers.get("answers", {}).items():
+        if _normalise_question(qa.get("question", "")) == target:
+            return qid
+    return None
+
+
+def column_label(name: str) -> str:
+    """Human-readable column heading for Altair axes and metric callouts."""
+    text = str(name).replace("_", " ").strip()
+    text = re.sub(r"\bpct\b", "%", text, flags=re.I)
+    for short in ("gmv", "aov", "cm", "itt", "id"):
+        text = re.sub(rf"\b{short}\b", short.upper(), text, flags=re.I)
+    return (text[:1].upper() + text[1:]) if text else str(name)
+
+
+def format_result_value(name: str, value) -> str:
+    """Format one numeric Ask-the-Data result for a metric callout or chart label."""
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return "—"
+    v = float(value)
+    low = str(name).lower()
+    if any(k in low for k in ("pct", "rate", "share")) and not any(k in low for k in ("gmv", "revenue", "fee")):
+        return f"−{abs(v):,.2f}%" if v < 0 else f"{v:,.2f}%"
+    if any(k in low for k in ("gmv", "revenue", "cost", "margin", "aov", "fee", "price")) or low.startswith("cm_"):
+        return f"−₹{abs(v):,.2f}" if v < 0 else f"₹{v:,.2f}"
+    if "orders_per" in low or "per_assigned" in low or "frequency" in low:
+        return f"−{abs(v):,.4f}" if v < 0 else f"{v:,.4f}"
+    if abs(v - round(v)) < 1e-9:
+        iv = int(round(v))
+        return f"−{abs(iv):,}" if iv < 0 else f"{iv:,}"
+    return f"−{abs(v):,.2f}" if v < 0 else f"{v:,.2f}"
+
+
+def pick_metric_column(columns, question: str) -> str | None:
+    """Pick the numeric column that best answers a question from a result set."""
+    cols = [str(c) for c in columns]
+    if not cols:
+        return None
+    if len(cols) == 1:
+        return cols[0]
+    q = re.sub(r"\s+", " ", str(question).lower())
+    q_tokens = set(re.findall(r"[a-z0-9]+", q))
+    asks_derived = any(k in q for k in (
+        "rate", "share", "percent", "%", "lift", "average", "per ", "aov", "margin", "value",
+    ))
+
+    def score(col: str, index: int) -> float:
+        name = col.lower()
+        phrase = name.replace("_", " ")
+        toks = re.findall(r"[a-z0-9]+", phrase)
+        sc = 0.0
+        if phrase and phrase in q:
+            sc += 6.0
+        expanded = phrase.replace("cm ", "contribution margin ", 1) if "cm " in phrase else phrase
+        if expanded != phrase and expanded in q:
+            sc += 6.0
+        for tok in toks:
+            if len(tok) <= 2:
+                continue
+            if tok in q_tokens or f"{tok}s" in q_tokens:
+                sc += 1.5
+        derived = any(k in name for k in ("pct", "rate", "share", "per_", "aov", "lift", "margin"))
+        if derived and asks_derived:
+            sc += 2.5
+        if any(k in q_tokens for k in ("cm", "margin", "contribution")):
+            if "cm" in name or "margin" in name:
+                sc += 2.5
+            if name.endswith("_total") and not any(k in q for k in ("total", "pool")):
+                sc -= 1.5
+        if "refund" in q and "refund" in name:
+            sc += 1.5
+        if "repeat" in q and "repeat" in name:
+            sc += 1.5
+        if any(k in q for k in ("on-time", "on time", "promised")) and "on_time" in name:
+            sc += 2.5
+        if any(k in q for k in ("net gmv", "net revenue")) and "net_" in name:
+            sc += 1.5
+        if name in ("rank", "index", "row_number") or name.endswith("_id"):
+            sc -= 8.0
+        if name == "delivered_orders" and any(k in q for k in (
+            "rate", "share", "percent", "%", "margin", "aov", "average", "value",
+        )):
+            sc -= 0.5
+        return sc + (len(cols) - index) * 0.001
+
+    return max(cols, key=lambda c: score(c, cols.index(c)))
+
+
+def _is_temporal_series(series: pd.Series, name: str) -> bool:
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return True
+    low = str(name).lower()
+    if pd.api.types.is_numeric_dtype(series):
+        return any(h in low for h in ("week", "date", "month", "year", "hour", "period"))
+    sample = series.dropna().astype(str).head(12)
+    if len(sample) >= 2:
+        lows = sample.str.lower()
+        if not lows.isin(["day", "night", "control", "free_delivery"]).all():
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                parsed = pd.to_datetime(sample, errors="coerce")
+            if parsed.notna().mean() >= 0.8:
+                return True
+    return False
+
+
+def prepare_result_frame(df: pd.DataFrame):
+    """Split any result table into an x axis and plottable numeric metrics."""
+    plot = df.copy()
+    numeric_cols = [c for c in plot.columns
+                    if pd.api.types.is_numeric_dtype(plot[c]) and not pd.api.types.is_bool_dtype(plot[c])]
+    non_num = [c for c in plot.columns if c not in numeric_cols]
+    if not numeric_cols:
+        return plot, None, [], False
+    if non_num:
+        x_col = non_num[0]
+        temporal = _is_temporal_series(plot[x_col], x_col)
+        if temporal and not pd.api.types.is_datetime64_any_dtype(plot[x_col]):
+            parsed = pd.to_datetime(plot[x_col], errors="coerce")
+            if parsed.notna().all():
+                plot[x_col] = parsed
+        if temporal:
+            plot = plot.sort_values(x_col).reset_index(drop=True)
+        return plot, x_col, numeric_cols, temporal
+    if len(numeric_cols) >= 2 and len(plot) >= 3:
+        candidate = numeric_cols[0]
+        values = plot[candidate]
+        monotonic_int = (
+            pd.api.types.is_integer_dtype(values)
+            and values.is_unique
+            and (values.diff().dropna() > 0).all()
+        )
+        if _is_temporal_series(values, candidate) or monotonic_int:
+            plot = plot.sort_values(candidate).reset_index(drop=True)
+            return plot, candidate, numeric_cols[1:], True
+    plot["_row"] = [str(i + 1) for i in range(len(plot))]
+    return plot, "_row", numeric_cols, False
+
+
+def _preview_bar_color(label, value) -> str:
+    low = str(label).lower()
+    if any(k in low for k in ("night", "free_delivery", "treat")):
+        return NIGHT
+    if any(k in low for k in ("day", "control")):
+        return DAY
+    return NEG if float(value) < 0 else NIGHT
+
+
+def build_result_chart(plot: pd.DataFrame, x_col: str, y_col: str, temporal: bool):
+    """Choose a bar, horizontal bar or time-series chart for an Ask-the-Data result."""
+    values = plot[y_col].astype(float)
+    lo, hi = float(values.min()), float(values.max())
+    extra_numeric = [c for c in plot.columns
+                     if c != x_col and c != y_col and pd.api.types.is_numeric_dtype(plot[c])
+                     and not str(c).startswith("_")]
+    x_is_numeric = pd.api.types.is_numeric_dtype(plot[x_col])
+    if pd.api.types.is_datetime64_any_dtype(plot[x_col]):
+        x_tooltip_type = "temporal"
+    else:
+        x_tooltip_type = "quantitative" if x_is_numeric else "nominal"
+    tooltip = [alt.Tooltip(field=x_col, type=x_tooltip_type, title=column_label(x_col))]
+    for c in [y_col, *extra_numeric]:
+        fmt = ",.4f" if ("per_" in str(c).lower() or "orders_per" in str(c).lower()) else ",.2f"
+        tooltip.append(alt.Tooltip(field=c, type="quantitative", title=column_label(c), format=fmt))
+
+    if temporal:
+        if pd.api.types.is_datetime64_any_dtype(plot[x_col]):
+            x_type = "temporal"
+        elif x_is_numeric:
+            x_type = "quantitative"
+        else:
+            x_type = "ordinal"
+        base = alt.Chart(plot).encode(
+            x=alt.X(field=x_col, type=x_type, title=column_label(x_col)),
+            y=alt.Y(field=y_col, type="quantitative", title=column_label(y_col),
+                    scale=alt.Scale(zero=False, nice=True)),
+        )
+        line = base.mark_line(color=NIGHT, strokeWidth=2.4)
+        points = base.mark_point(size=58, filled=True, color=NIGHT).encode(tooltip=tooltip)
+        return alt.layer(line, points).properties(height=260)
+
+    if lo >= 0:
+        domain_min, domain_max = 0.0, (hi * 1.22 if hi > 0 else 1.0)
+    elif hi <= 0:
+        domain_min, domain_max = lo * 1.24, max(abs(lo) * 0.08, 1.0)
+    else:
+        span = hi - lo
+        domain_min, domain_max = lo - span * 0.16, hi + span * 0.16
+
+    data = plot.copy()
+    data["_bar_color"] = [_preview_bar_color(lbl, val) for lbl, val in zip(data[x_col], values)]
+    data["_label"] = [format_result_value(y_col, v) for v in values]
+    long_labels = max((len(str(v)) for v in data[x_col]), default=0) > 12 or len(data) > 6
+    color = alt.Color("_bar_color:N", scale=None, legend=None)
+    if long_labels:
+        y_enc = alt.Y(field=x_col, type="nominal", sort=None, title=None,
+                      axis=alt.Axis(labelAngle=0, labelLimit=190))
+        x_enc = alt.X(field=y_col, type="quantitative", title=column_label(y_col),
+                      scale=alt.Scale(domain=[domain_min, domain_max]))
+        bars = alt.Chart(data).mark_bar(cornerRadius=4, size=26).encode(
+            y=y_enc, x=x_enc, color=color, tooltip=tooltip,
+        )
+        labels = []
+        pos = data[values >= 0]
+        neg = data[values < 0]
+        if not pos.empty:
+            labels.append(alt.Chart(pos).mark_text(
+                fontSize=11, fontWeight="bold", color=INK, align="left", dx=6,
+            ).encode(
+                y=alt.Y(field=x_col, type="nominal", sort=None),
+                x=alt.X(field=y_col, type="quantitative",
+                        scale=alt.Scale(domain=[domain_min, domain_max])),
+                text="_label:N",
+            ))
+        if not neg.empty:
+            labels.append(alt.Chart(neg).mark_text(
+                fontSize=11, fontWeight="bold", color=INK, align="right", dx=-6,
+            ).encode(
+                y=alt.Y(field=x_col, type="nominal", sort=None),
+                x=alt.X(field=y_col, type="quantitative",
+                        scale=alt.Scale(domain=[domain_min, domain_max])),
+                text="_label:N",
+            ))
+        height = max(150, min(300, 34 * len(data) + 72))
+        return alt.layer(bars, *labels).properties(height=height)
+
+    x_enc = alt.X(field=x_col, type="nominal", sort=None, title=None,
+                  axis=alt.Axis(labelAngle=0, labelLimit=160))
+    y_enc = alt.Y(field=y_col, type="quantitative", title=column_label(y_col),
+                  scale=alt.Scale(domain=[domain_min, domain_max]))
+    bars = alt.Chart(data).mark_bar(cornerRadius=4, size=58).encode(
+        x=x_enc, y=y_enc, color=color, tooltip=tooltip,
+    )
+    labels = []
+    pos = data[values >= 0]
+    neg = data[values < 0]
+    if not pos.empty:
+        labels.append(alt.Chart(pos).mark_text(
+            fontSize=11, fontWeight="bold", color=INK, dy=-10,
+        ).encode(
+            x=alt.X(field=x_col, type="nominal", sort=None),
+            y=alt.Y(field=y_col, type="quantitative",
+                    scale=alt.Scale(domain=[domain_min, domain_max])),
+            text="_label:N",
+        ))
+    if not neg.empty:
+        labels.append(alt.Chart(neg).mark_text(
+            fontSize=11, fontWeight="bold", color=INK, dy=14,
+        ).encode(
+            x=alt.X(field=x_col, type="nominal", sort=None),
+            y=alt.Y(field=y_col, type="quantitative",
+                    scale=alt.Scale(domain=[domain_min, domain_max])),
+            text="_label:N",
+        ))
+    return alt.layer(bars, *labels).properties(height=240)
+
+
 def reference_answer(question: str, con, note: str) -> dict | None:
     """Run the offline reference SQL for a gold-set question, if one is known."""
     mod = nl2sql_mod
@@ -315,6 +808,13 @@ st.markdown(
       div[data-testid="stSidebar"] div[data-testid="stExpander"] { background:#F9FBFD; }
       div[data-testid="stForm"] { border:1px solid var(--line); border-radius:14px;
           padding:1rem 1rem .85rem; background:#FBFCFE; }
+      .question-hero { display:flex; gap:.6rem; align-items:flex-start; margin:.1rem 0 .45rem; }
+      .question-badge { background:var(--accent-soft); color:var(--accent); border:1px solid #D8E5F2;
+          border-radius:9px; font-weight:750; font-size:.8rem; padding:.2rem .5rem; letter-spacing:.02em;
+          white-space:nowrap; margin-top:.12rem; }
+      .question-title { font-size:1.08rem; font-weight:760; color:var(--ink); line-height:1.35;
+          letter-spacing:-.015em; }
+      .question-text { color:var(--muted); font-size:.86rem; line-height:1.5; margin:0 0 .7rem; }
       hr { border-color:var(--line); }
     </style>
     """,
@@ -354,15 +854,27 @@ with st.sidebar:
             "Your Gemini API key (optional)",
             type="password",
             key="user_gemini_api_key",
-            help="Used only for this browser session; never written to disk. Leave blank to use the server default.",
+            placeholder="Uses server default if blank",
+            help="Session-only; never written to disk.",
         )
         try:
             server_key = resolve_server_api_key(os.environ, st.secrets)
         except Exception:  # noqa: BLE001 - secrets may be unavailable locally
             server_key = resolve_server_api_key(os.environ)
         active_key, key_source = resolve_api_key(st.session_state.get("user_gemini_api_key"), server_key)
-        st.caption(f"Ask-the-Data key source: {key_source}. Server default reads `.env`, "
-                   "process environment or `.streamlit/secrets.toml`.")
+        if st.button("Test API key", key="test_gemini_key", width="stretch"):
+            if not active_key:
+                st.error("No API key configured.")
+            else:
+                try:
+                    from google import genai
+
+                    with st.spinner("Testing connection..."):
+                        client = genai.Client(api_key=active_key)
+                        next(iter(client.models.list()), None)
+                    st.success(f"Connected ({key_source}).")
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Connection failed: {e}")
 
 st.title("Night Owl performance")
 st.caption("Zippto's 00:00–04:00 IST delivery pilot · "
@@ -589,10 +1101,13 @@ with tabs[0]:
                 tooltip=[alt.Tooltip("date:T", title="Date"), "city", alt.Tooltip("orders:Q", format=",.2f")])
             cpoints = cbase.mark_point(size=60, filled=True).encode(
                 opacity=alt.condition(nearest, alt.value(1), alt.value(0)),
-                tooltip=[alt.Tooltip("date:T", title="Date"), "city", alt.Tooltip("orders:Q", format=",.2f")])
-            crule = alt.Chart(long_city).transform_filter(nearest).mark_rule(
-                color=NEUTRAL, strokeDash=[4, 4]).encode(x="date:T")
-            city_chart = (clines + cpoints + crule).add_params(nearest).interactive().properties(height=270)
+                tooltip=[alt.Tooltip("date:T", title="Date"), "city", alt.Tooltip("orders:Q", format=",.2f")],
+            ).add_params(nearest)
+            crule = alt.Chart(long_city).mark_rule(color=NEUTRAL, strokeDash=[4, 4]).encode(
+                x="date:T",
+                opacity=alt.condition(nearest, alt.value(0.75), alt.value(0)),
+            )
+            city_chart = (clines + cpoints + crule).interactive().properties(height=270)
             st.altair_chart(chart_theme(city_chart), width="stretch")
         else:
             st.caption("No delivered orders in this slice.")
@@ -657,7 +1172,14 @@ with tabs[0]:
             qid = qids[labels.index(label)]
             qa = answers["answers"][qid]
             with right_q:
-                st.markdown(f"**Q{int(qid[1:])}.** {qa['question']}")
+                st.markdown(
+                    f'<div class="question-hero"><span class="question-badge">Q{int(qid[1:])}</span>'
+                    f'<span class="question-title">{html_escape(str(qa["question"]))}</span></div>',
+                    unsafe_allow_html=True,
+                )
+                chart = question_chart(qid, qa, answers)
+                if chart is not None:
+                    st.altair_chart(chart_theme(chart), width="stretch")
                 shown = relabel_answers(pd.DataFrame(qa["rows"]))
                 if shown.shape == (1, 1):
                     col = shown.columns[0]
@@ -729,12 +1251,15 @@ with tabs[1]:
                             y="lift_ci95_high_pct:Q"))
                         nlayers.append(nbase.mark_line(color=NIGHT, strokeWidth=2, opacity=0.32).encode(
                             y="lift_ci95_low_pct:Q"))
-                    nlayers.append(nbase.mark_line(point=True, color=NIGHT, strokeWidth=2.5).encode(
-                        y="lift_pct:Q", tooltip=tip_cols))
+                    nlayers.append(nbase.mark_line(color=NIGHT, strokeWidth=2.5).encode(y="lift_pct:Q"))
+                    nlayers.append(nbase.mark_point(size=65, filled=True, color=NIGHT).encode(
+                        y="lift_pct:Q", tooltip=tip_cols).add_params(nearest))
                     nlayers.append(alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(
                         strokeDash=[4, 4], color="#9AA7B5").encode(y="y:Q"))
-                    nlayers.append(alt.Chart(wdf).transform_filter(nearest).mark_rule(
-                        color=NEUTRAL, strokeDash=[4, 4]).encode(x="week:O"))
+                    nlayers.append(alt.Chart(wdf).mark_rule(color=NEUTRAL, strokeDash=[4, 4]).encode(
+                        x="week:O",
+                        opacity=alt.condition(nearest, alt.value(0.75), alt.value(0)),
+                    ))
                 else:
                     nlong = wdf.melt(id_vars=["week"], value_vars=["orders_per_user_treat",
                                                                      "orders_per_user_control"],
@@ -743,17 +1268,25 @@ with tabs[1]:
                         "orders_per_user_treat": "free_delivery (treat)", "orders_per_user_control": "control"})
                     nbase = alt.Chart(nlong).encode(x=alt.X("week:O", title="Week"))
                     nlayers = [
-                        nbase.mark_line(point=True, strokeWidth=2.2).encode(
+                        nbase.mark_line(strokeWidth=2.2).encode(
                             y=alt.Y("orders_per_user:Q", title="Night orders per assigned user"),
                             color=alt.Color("group:N", scale=alt.Scale(
                                 domain=["free_delivery (treat)", "control"], range=[NIGHT, DAY]),
-                                legend=alt.Legend(title=None, orient="top")),
+                                legend=alt.Legend(title=None, orient="top"))),
+                        nbase.mark_point(size=65, filled=True).encode(
+                            y="orders_per_user:Q",
+                            color=alt.Color("group:N", scale=alt.Scale(
+                                domain=["free_delivery (treat)", "control"], range=[NIGHT, DAY]),
+                                legend=None),
                             tooltip=[alt.Tooltip("week:O", title="Week"), "group",
-                                     alt.Tooltip("orders_per_user:Q", format=".4f")]),
-                        alt.Chart(nlong).transform_filter(nearest).mark_rule(
-                            color=NEUTRAL, strokeDash=[4, 4]).encode(x="week:O"),
+                                     alt.Tooltip("orders_per_user:Q", format=".4f")],
+                        ).add_params(nearest),
+                        alt.Chart(nlong).mark_rule(color=NEUTRAL, strokeDash=[4, 4]).encode(
+                            x="week:O",
+                            opacity=alt.condition(nearest, alt.value(0.75), alt.value(0)),
+                        ),
                     ]
-                st.altair_chart(chart_theme(alt.layer(*nlayers).add_params(nearest).properties(height=265)),
+                st.altair_chart(chart_theme(alt.layer(*nlayers).properties(height=265)),
                                 width="stretch")
                 st.caption("Hover for values · the vertical rule follows the pointer.")
                 with st.expander("Weekly novelty table"):
@@ -1004,29 +1537,33 @@ with tabs[3]:
             if a.get("df") is not None:
                 df = a["df"]
                 st.dataframe(df, hide_index=True, width="stretch")
-                numeric_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
-                if 2 <= len(df) <= 20 and numeric_cols:
-                    st.markdown("**Preview chart**")
-                    cdf = df.copy()
-                    non_num = [c for c in df.columns if c not in numeric_cols]
-                    if non_num:
-                        x_col = non_num[0]
-                        cdf[x_col] = cdf[x_col].astype(str)
-                    else:
-                        x_col = "_row"
-                        cdf["_row"] = [str(i + 1) for i in range(len(cdf))]
-                    y_col = numeric_cols[0] if len(numeric_cols) == 1 else st.selectbox(
-                        "Chart metric", numeric_cols, key="auto_chart_metric")
-                    chart = alt.Chart(cdf).mark_bar(color=NIGHT, cornerRadius=4).encode(
-                        x=alt.X(field=x_col, type="nominal", title=x_col, sort=None,
-                                axis=alt.Axis(labelAngle=-25, labelLimit=160)),
-                        y=alt.Y(field=y_col, type="quantitative", title=y_col),
-                        tooltip=[alt.Tooltip(field=x_col, type="nominal"),
-                                 alt.Tooltip(field=y_col, type="quantitative", format=",.2f")],
-                    ).properties(height=260)
-                    st.altair_chart(chart_theme(chart), width="stretch")
-                    st.download_button("Download result CSV", df.to_csv(index=False).encode("utf-8"),
-                                       file_name="ask_the_data_result.csv", mime="text/csv", key="ask_download")
+                numeric_cols = [c for c in df.columns
+                                if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])]
+                if len(df) == 1 and numeric_cols:
+                    st.markdown("**Result summary**")
+                    for start in range(0, len(numeric_cols), 4):
+                        chunk = numeric_cols[start:start + 4]
+                        slots = st.columns(len(chunk))
+                        for slot, col in zip(slots, chunk):
+                            slot.metric(column_label(col), format_result_value(col, df.iloc[0][col]))
+                elif 2 <= len(df) <= 30 and numeric_cols:
+                    plot, x_col, metric_choices, temporal = prepare_result_frame(df)
+                    if x_col and metric_choices:
+                        default_metric = pick_metric_column(
+                            metric_choices, a.get("question", "")) or metric_choices[0]
+                        if len(metric_choices) == 1:
+                            y_col = metric_choices[0]
+                        else:
+                            y_col = st.selectbox(
+                                "Chart metric", metric_choices,
+                                index=metric_choices.index(default_metric),
+                                format_func=column_label, key="auto_chart_metric",
+                            )
+                        st.markdown("**Preview chart**")
+                        chart = build_result_chart(plot, x_col, y_col, temporal)
+                        st.altair_chart(chart_theme(chart), width="stretch")
+                st.download_button("Download result CSV", df.to_csv(index=False).encode("utf-8"),
+                                   file_name="ask_the_data_result.csv", mime="text/csv", key="ask_download")
             if a.get("sql"):
                 with st.expander("View SQL query", expanded=False):
                     st.code(a["sql"], language="sql")

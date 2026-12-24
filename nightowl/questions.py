@@ -307,7 +307,41 @@ def main() -> None:
     cli.df_table("Answers (since launch, weeks 9–16 unless noted)", answer_df,
                  aligns={"question": "center"}, highlight_negative=False)
     lift = float(sql["12_lift"].iloc[0, 0])
-    cli.line(f"    lift (free_delivery vs control, ITT) = +{lift:.2f}%")
+
+    q3 = sql[3].iloc[0]
+    q4 = sql[4].set_index("order_window")["aov_gmv"]
+    q6 = sql[6].set_index("order_window")["cm_per_order"]
+    night_cm, day_cm = float(q6["night"]), float(q6["day"])
+    repeat = float(sql[8].iloc[0]["night_repeat_rate_pct"])
+    cli.metric_strip("Headline Answers — Launch Slice (weeks 9–16)", [
+        ("Delivered orders (Q1)", f"{int(sql[1].iloc[0]['delivered_orders']):,}", "cleaned, all 16 weeks"),
+        ("Night order share (Q3)", f"{float(q3['night_order_share_pct']):.2f}%",
+         f"{int(q3['night_orders']):,} night orders"),
+        ("AOV night vs day (Q4)", f"₹{float(q4['night']):,.2f} vs ₹{float(q4['day']):,.2f}", "night / day"),
+        ("Night CM per order (Q6)", f"−₹{abs(night_cm):,.2f}", f"day ₹{day_cm:,.2f}"),
+        ("Night repeat rate (Q8)", f"{repeat:.2f}%", "customers with 2+ night orders"),
+        ("Frequency lift (Q12)", f"+{lift:.2f}%", "free_delivery vs control (ITT)"),
+    ])
+
+    q2 = sql[2].sort_values("net_gmv", ascending=False)
+    cli.bars(
+        "Q2 · Net GMV by city since launch (₹ crore)",
+        [(r.city, r.net_gmv / 1e7, f"₹{r.net_gmv / 1e7:,.2f} Cr · rank {int(r.rank)}")
+         for r in q2.itertuples(index=False)],
+        fmt=lambda v: f"₹{v:,.2f} Cr",
+    )
+    cli.bars(
+        "Q6 · Contribution margin per order — night vs day",
+        [(str(w).title(), float(v), "negative after fixed store pool" if v < 0 else "positive")
+         for w, v in sql[6].set_index("order_window")["cm_per_order"].items()],
+        signed=True, fmt=lambda v: f"₹{v:+,.2f}",
+    )
+    cli.insight("Reading the 12 answers", [
+        f"Night orders are {float(q3['night_order_share_pct']):.2f}% of launch volume but carry "
+        f"−₹{abs(night_cm):,.2f} CM/order after the fixed store pool; daytime earns ₹{day_cm:,.2f}/order.",
+        f"All {len(parity)} SQL and pandas result sets must agree cell-for-cell; "
+        f"Q12 free delivery lifts night frequency by +{lift:.2f}%.",
+    ])
 
     out_json = {
         "parity_all_pass": all_ok,

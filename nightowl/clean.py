@@ -276,6 +276,17 @@ def main() -> None:
 
     AUDIT_JSON.write_text(json.dumps(audit, indent=2, default=str))
 
+    cli.metric_strip("Cleaning Funnel — Headline", [
+        ("Raw order rows", f"{audit['raw_rows']:,}", "data/raw/orders.csv"),
+        ("After deduplication", f"{audit['rows_after_dedup']:,}", f"removed {audit['duplicate_rows_removed']:,} (Q10)"),
+        ("Cleaned orders", f"{audit['rows_after_cleaning']:,}",
+         f"removed {audit['test_rows_filtered_after_dedup']:,} test rows"),
+        ("Delivered (Q1)", f"{audit['delivered_orders_clean']:,}",
+         f"clean cities {len(audit['clean_city_variants'])}"),
+        ("UTC-stamped rows", f"{audit['utc_stamped_rows']:,}", "Q11 raw rows"),
+        ("SQL parity", "PASS" if parity["ok"] else "FAIL",
+         f"{parity['n_rows_py']:,} vs {parity['n_rows_sql']:,} rows"),
+    ])
     funnel = [
         ("Raw orders", f"{audit['raw_rows']:,}", "—", "data/raw/orders.csv"),
         ("Deduplicate on order_id", f"{audit['rows_after_dedup']:,}", f"{audit['duplicate_rows_removed']:,}",

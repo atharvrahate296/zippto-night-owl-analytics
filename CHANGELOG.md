@@ -9,6 +9,10 @@ All notable changes to this project are documented here by date.
 - Added dashboard sidebar **Settings** with a session-only Gemini API key override and server-default fallback.
 - Added stdlib `.env` loading in `nightowl/config.py` and API-key source helpers in `nightowl/dashboard_ui.py`.
 - Added a three-test categorized priority suite in `tests/test_project.py`.
+- Added dashboard Q1–Q12 hero headers, tailored Altair preview charts, single-metric callouts and a Q12 ITT lift caption.
+- Added Ask-the-Data single-row summary metrics, question-aware chart metric defaults, bar/horizontal-bar/line previews and CSV download.
+- Added rich CLI metric strips, comparison bars and insight panels across analysis modules and the pipeline summary.
+- Added a shared light-theme palette, decision titles, direct labels and source footers to the six static figures.
 
 ### Updated
 - Updated dashboard UI with a refined light palette, grouped cards, clearer controls and tooltip/expander-based detail instead of static answer captions.
@@ -16,6 +20,8 @@ All notable changes to this project are documented here by date.
 - Updated `README.md` to a concise, current project summary with setup, dashboard key settings and verification steps.
 - Updated `docs/METHODOLOGY.md`, `context.md` and `.github/workflows/ci.yml` for the three-test suite and Gemini key configuration.
 - Updated dashboard Ask-the-Data captions and live-generator model override to use the resolved session/server key.
+- Updated `README.md`, `context.md` and `docs/METHODOLOGY.md` for question previews, static chart styling and CLI summaries.
+- Updated dashboard and CLI copy to lead with each query's answer, metric definition and decision takeaway.
 
 ### Removed
 - Removed legacy individual test files in favor of the three categorized priority tests.

@@ -430,6 +430,17 @@ def main() -> None:
         "retries_used": int(sum(r["attempts"] - 1 for r in results)),
         "results": results,
     }
+    cli.metric_strip(f"NL-to-SQL Benchmark — {summary['mode']}", [
+        ("Execution success", f"{summary['execution_success_rate_pct']:.2f}%", f"{n_exec}/{n} queries executed"),
+        ("Exact match (all)", f"{summary['exact_match_rate_pct']:.2f}%", f"{n_match}/{n} matched"),
+        ("Official Q1–Q12", f"{summary['official_12_match_rate_pct']:.2f}%",
+         f"{sum(r['matched'] for r in off)}/{len(off)} matched"),
+        ("Adversarial", f"{summary['adversarial_match_rate_pct']:.2f}%",
+         f"{sum(r['matched'] for r in adv)}/{len(adv)} matched"),
+        ("Mean latency", f"{summary['mean_latency_ms']:,.0f} ms",
+         f"median {summary['median_latency_ms']:,.0f} ms"),
+        ("Retries used", f"{summary['retries_used']}", "self-correction attempts"),
+    ])
     cli.kv_table(f"NL-to-SQL Benchmark — {summary['mode']} — model: {summary['model']}", [
         ("Execution success", f"{n_exec}/{n} = {summary['execution_success_rate_pct']}%"),
         ("Exact match (all)", f"{n_match}/{n} = {summary['exact_match_rate_pct']}%"),

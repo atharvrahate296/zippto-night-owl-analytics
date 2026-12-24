@@ -335,6 +335,18 @@ def main() -> None:
            "coverage is guaranteed out-of-sample on exchangeable days, and we verify it empirically above._", ""]
     (REPORTS / "forecast.md").write_text("\n".join(md), encoding="utf-8")
 
+    tot_head = four_week[four_week["series"] == "Total"].iloc[0]
+    cli.metric_strip("4-Week Night Demand Forecast — Weeks 17–20", [
+        ("Total night orders", f"{tot_head['yhat_4wk']:,.0f}",
+         f"{tot_head['vs_last_4wk_pct']:+.2f}% vs last 4 weeks"),
+        ("80% conformal PI", f"{tot_head['lo80_4wk']:,.0f}–{tot_head['hi80_4wk']:,.0f}",
+         f"holdout coverage {100 * cov80:.1f}%"),
+        ("95% conformal PI", f"{tot_head['lo95_4wk']:,.0f}–{tot_head['hi95_4wk']:,.0f}",
+         f"holdout coverage {100 * cov95:.1f}%"),
+        ("Best 4-week WAPE", f"{ov4.iloc[0]['WAPE_pct']:.2f}%",
+         f"{ov4.iloc[0]['model']} · 5-series mean"),
+    ])
+
     leaderboard_fmt = {"MAE": lambda v: f"{v:,.3f}", "RMSE": lambda v: f"{v:,.3f}",
                        "WAPE_pct": lambda v: f"{v:.2f}%", "sMAPE_pct": lambda v: f"{v:.2f}%",
                        "bias": lambda v: f"{v:+,.3f}"}
@@ -388,6 +400,20 @@ def main() -> None:
                           "lo95": lambda v: f"{v:,.0f}", "hi95": lambda v: f"{v:,.0f}"})
 
     tot = four_week[four_week["series"] == "Total"].iloc[0]
+    city_fc = four_week[four_week["series"] != "Total"].sort_values("yhat_4wk", ascending=False)
+    cli.bars(
+        "City 4-week night forecast (orders; % vs last 4 weeks)",
+        [(r.series, r.yhat_4wk, f"{r.vs_last_4wk_pct:+.2f}% vs last 4 weeks")
+         for r in city_fc.itertuples(index=False)],
+        fmt=lambda v: f"{v:,.0f}",
+    )
+    cli.insight("Reading the forecast", [
+        f"Total night demand is flat at ~{tot['yhat_4wk'] / 4:,.0f} orders/week; the 4-week total "
+        f"{tot['yhat_4wk']:,.0f} is {tot['vs_last_4wk_pct']:+.2f}% vs the last 4 weeks.",
+        f"80% PI {tot['lo80_4wk']:,.0f}–{tot['hi80_4wk']:,.0f} and 95% PI {tot['lo95_4wk']:,.0f}–{tot['hi95_4wk']:,.0f}; "
+        f"holdout coverage {100 * cov80:.1f}% / {100 * cov95:.1f}%.",
+        "City forecasts are broadly flat; the production model per series is the lowest-WAPE model from the backtest.",
+    ])
     cli.verdict_panel(
         "Bonus 2 — 4-Week Night Demand Forecast (weeks 17–20)",
         f"Total {tot['yhat_4wk']:,.0f} night orders "

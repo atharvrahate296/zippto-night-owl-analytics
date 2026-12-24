@@ -375,6 +375,19 @@ def main() -> None:
            "Practical lesson: never read a night-user vs non-user comparison as a halo.", ""]
     (REPORTS / "halo.md").write_text("\n".join(md), encoding="utf-8")
 
+    cli.metric_strip("Daytime Halo & Cannibalisation — Headline Tests", [
+        ("DiD daytime orders", f"{did_day_orders['did_pp_relative']:+.2f}%",
+         f"p={did_day_orders['did_p']:.3f} · coef {did_day_orders['did_coef']:+.4f} orders/user"),
+        ("DiD daytime GMV", f"₹{did_day_gmv['did_coef']:+,.2f}",
+         f"p={did_day_gmv['did_p']:.3f} · tail-driven"),
+        ("PSM ATT day orders/user", f"{att['att_post_day_orders']:+.3f}",
+         f"p={att['p']:.3f} · 95% CI [{att['att_ci95'][0]:+.3f}, {att['att_ci95'][1]:+.3f}]"),
+        ("Matched pairs", f"{att['n_pairs']:,}",
+         f"{int(ps['adopter'].sum()):,} adopters / {int((1 - ps['adopter']).sum()):,} non-adopters"),
+        ("Naive vs matched gap", f"{naive_att:+.3f} vs {att['att_post_day_orders']:+.3f}",
+         f"selection bias ratio {att['selection_bias_ratio']:.1f}x"),
+    ])
+
     did_rows = []
     for r in (did_day_orders, did_day_gmv, did_any, did_all):
         c = r["cells"]
@@ -423,6 +436,14 @@ def main() -> None:
     )
 
     no_halo = did_day_orders["did_p"] > 0.05 and att["p"] > 0.05
+    cli.insight("Reading the halo tests", [
+        f"Experimental DiD daytime orders changed {did_day_orders['did_pp_relative']:+.2f}% "
+        f"(p={did_day_orders['did_p']:.3f}) — no measurable daytime halo or cannibalisation.",
+        f"Daytime GMV DiD +₹{did_day_gmv['did_coef']:.2f} (p={did_day_gmv['did_p']:.3f}) is not robust to "
+        "winsorising or trimming top users.",
+        f"PSM ATT day orders/user {att['att_post_day_orders']:+.3f} (p={att['p']:.3f}); the naive "
+        f"{naive_att:+.3f} gap is selection, not a treatment effect.",
+    ])
     cli.verdict_panel(
         "Bonus 1 — Daytime Halo & Cannibalisation",
         "NO DAYTIME HALO — NO CANNIBALISATION" if no_halo else "CHECK DAYTIME HALO EVIDENCE",

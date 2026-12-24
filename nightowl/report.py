@@ -69,6 +69,12 @@ def main() -> None:
     answers_body = "\n".join(("#" + ln if ln.startswith("#") else ln) for ln in answers.splitlines())
     out = HEADER + cfo + BETWEEN + answers_body + APPENDIX
     (REPORTS / "report.md").write_text(out, encoding="utf-8")
+    cli.metric_strip("Public Report Assembly", [
+        ("CFO memo", f"{len(cfo):,} chars", "reports/cfo_memo.md"),
+        ("Answer table", f"{len(answers):,} chars", "reports/answer_table.md"),
+        ("Assembled report", f"{len(out):,} chars", "reports/report.md"),
+        ("Sections", "CFO memo + Q1–Q12", "generated from artifacts"),
+    ])
     cli.success(f"public report assembled ({len(out):,} chars)")
     cli.written("reports/report.md")
 

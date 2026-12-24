@@ -58,8 +58,20 @@ _ASCII_REPLACEMENTS = {
 }
 
 _GOOD = {"PASS", "OK", "PROFITABLE", "YES"}
-_BAD = {"FAIL", "LOSS-MAKING"}
+_BAD = {"FAIL", "LOSS-MAKING", "NO"}
 _WARN = {"WARN", "SKIP", "MIXED"}
+
+# Light-theme palette shared with the dashboard and static figures.
+PALETTE: dict[str, str] = {
+    "night": "#245B8A",
+    "day": "#E9A13B",
+    "pos": "#2A9D8F",
+    "neg": "#D1495B",
+    "neutral": "#7C8798",
+    "ink": "#17212B",
+    "muted": "#5D6B7A",
+    "line": "#DDE5EE",
+}
 
 
 def configure(plain: bool | None = None, quiet: bool | None = None) -> None:
@@ -189,7 +201,7 @@ def step_banner(step_name: str, module_path: str | None = None, subtitle: str | 
     head = Text(step_name.upper(), style="bold white")
     if module_path:
         head.append(f"  {module_path}", style="dim")
-    panel = Panel(head, border_style="cyan", box=box.ROUNDED, padding=(0, 1),
+    panel = Panel(head, border_style=PALETTE["night"], box=box.ROUNDED, padding=(0, 1),
                   subtitle=subtitle if subtitle else None)
     _console().print(panel)
 
@@ -209,9 +221,148 @@ def _string_style(value: str) -> str:
         return "bold red"
     if token in _WARN:
         return "bold yellow"
-    if value.startswith("-") and any(ch.isdigit() for ch in value):
+    if (value.startswith("-") or value.startswith("−")) and any(ch.isdigit() for ch in value):
         return "red"
     return ""
+
+
+def _split_item(item: Sequence[Any]) -> tuple[str, str, str]:
+    label = str(item[0])
+    value = "—" if item[1] is None else str(item[1])
+    note = str(item[2]) if len(item) > 2 and item[2] is not None else ""
+    return label, value, note
+
+
+def metric_strip(title: str | None, items: Sequence[Sequence[Any]]) -> None:
+    """Print headline numbers as compact cards (or one-per-line in plain mode)."""
+    if is_quiet() or not items:
+        return
+    if is_plain():
+        if title:
+            print(f"\n{_ascii(title)}")
+        for item in items:
+            label, value, note = _split_item(item)
+            tail = f"  ({_ascii(note)})" if note else ""
+            print(f"  {_ascii(label)}: {_ascii(value)}{tail}")
+        return
+
+    console = _console()
+    if title:
+        console.print(Text(title, style="bold"))
+    grid = Table.grid(expand=True, padding=(0, 1))
+    ncols = 3 if len(items) in (5, 6) else min(4, len(items))
+    for _ in range(ncols):
+        grid.add_column(ratio=1)
+    for start in range(0, len(items), ncols):
+        chunk = items[start:start + ncols]
+        panels = []
+        for item in chunk:
+            label, value, note = _split_item(item)
+            body = Text()
+            body.append(label.upper(), style=f"dim {PALETTE['muted']}")
+            body.append("\n")
+            body.append(value, style=_string_style(value) or f"bold {PALETTE['ink']}")
+            if note:
+                body.append("\n")
+                body.append(note, style=f"dim {PALETTE['muted']}")
+            tone = _string_style(value)
+            border = (PALETTE["pos"] if "green" in tone else
+                      PALETTE["neg"] if "red" in tone else
+                      PALETTE["day"] if "yellow" in tone else PALETTE["night"])
+            panels.append(Panel(body, box=box.ROUNDED, border_style=border, padding=(0, 1)))
+        while len(panels) < ncols:
+            panels.append("")
+        grid.add_row(*panels)
+    console.print(grid)
+
+
+def bars(
+    title: str | None,
+    rows: Sequence[Sequence[Any]],
+    *,
+    width: int = 28,
+    fmt: Callable[[float], str] | None = None,
+    signed: bool = False,
+    max_value: float | None = None,
+) -> None:
+    """Print a compact horizontal bar chart (zero-centred when ``signed``)."""
+    if is_quiet() or not rows:
+        return
+    parsed = [(str(r[0]), float(r[1]), str(r[2]) if len(r) > 2 and r[2] is not None else "")
+              for r in rows]
+    fmt = fmt or (lambda v: f"{v:,.2f}")
+    label_w = max(len(_ascii(label)) for label, _, _ in parsed)
+    scale = max_value if max_value is not None else max(abs(v) for _, v, _ in parsed)
+    scale = scale if scale > 0 else 1.0
+
+    if is_plain():
+        if title:
+            print(f"\n{_ascii(title)}")
+        for label, val, note in parsed:
+            n = max(0, int(round(abs(val) / scale * width)))
+            if signed:
+                half = max(1, width // 2)
+                n = min(half, n)
+                bar = (" " * (half - n) + "#" * n) if val < 0 else ("#" * n + " " * (half - n))
+            else:
+                bar = "#" * min(width, n) + " " * (width - min(width, n))
+            tail = f"  {_ascii(note)}" if note else ""
+            print(f"  {_ascii(label).ljust(label_w)}  |{bar}|  {_ascii(fmt(val))}{tail}")
+        return
+
+    console = _console()
+    if title:
+        console.print(Text(title, style="bold"))
+    label_w = max(len(label) for label, _, _ in parsed)
+    value_w = max(len(fmt(v)) for _, v, _ in parsed)
+    for label, val, note in parsed:
+        line = Text()
+        line.append(f"{label.ljust(label_w)}  ", style=PALETTE["ink"])
+        if signed:
+            half = max(1, width // 2)
+            n = min(half, max(0, int(round(abs(val) / scale * width))))
+            if val < 0:
+                line.append(" " * (half - n))
+                line.append("█" * n, style=PALETTE["neg"])
+                line.append("│", style=PALETTE["muted"])
+                line.append(" " * half)
+            else:
+                line.append(" " * half)
+                line.append("│", style=PALETTE["muted"])
+                line.append("█" * n, style=PALETTE["pos"])
+                line.append(" " * (half - n))
+        else:
+            n = min(width, max(0, int(round(abs(val) / scale * width))))
+            line.append("█" * n, style=PALETTE["night"])
+            line.append("░" * (width - n), style=PALETTE["line"])
+        val_text = fmt(val)
+        line.append("  " + val_text.rjust(value_w),
+                    style=_string_style(val_text) or f"bold {PALETTE['ink']}")
+        if note:
+            line.append(f"  {note}", style=f"dim {PALETTE['muted']}")
+        console.print(line)
+
+
+def insight(title: str, bullets: Sequence[str], *, tone: str = "info") -> None:
+    """Print a compact takeaway panel between tables."""
+    if is_quiet():
+        return
+    if is_plain():
+        print(f"\n== {_ascii(title)} ==")
+        for bullet in bullets:
+            print(f"  * {_ascii(bullet)}")
+        return
+    styles = {"info": PALETTE["night"], "ok": PALETTE["pos"],
+              "warn": PALETTE["day"], "bad": PALETTE["neg"]}
+    colour = styles.get(tone, PALETTE["night"])
+    body = Text()
+    for i, bullet in enumerate(bullets):
+        if i:
+            body.append("\n")
+        body.append("• ", style=colour)
+        body.append(str(bullet))
+    _console().print(Panel(body, title=Text(title, style="bold"), title_align="left",
+                           border_style=colour, box=box.ROUNDED, padding=(0, 1)))
 
 
 def _normalise_aligns(headers: Sequence[str], aligns: Mapping[str, str] | None = None) -> list[str]:
@@ -267,7 +418,7 @@ def table(
         return
 
     t = Table(
-        box=box.SIMPLE_HEAVY, header_style="bold", pad_edge=False, show_lines=False,
+        box=box.SIMPLE_HEAVY, header_style=f"bold {PALETTE['night']}", pad_edge=False, show_lines=False,
     )
     for i, h in enumerate(headers):
         t.add_column(Text(h), justify=col_aligns[i], no_wrap=False, overflow="fold")
@@ -368,7 +519,7 @@ def verdict_panel(title: str, verdict: str, details: Sequence[str] = (), ok: boo
         body.append("\n")
         body.append(str(d), style="")
     panel = Panel(body, title=Text(title, style="bold"), title_align="left",
-                  border_style="green" if ok else "red", box=box.ROUNDED)
+                  border_style=PALETTE["pos"] if ok else PALETTE["neg"], box=box.ROUNDED)
     _console().print(panel)
 
 

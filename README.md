@@ -60,7 +60,7 @@ Night generated ₹13.94 M GMV and ₹3.25 M net revenue from 29,343 delivered o
 .\env\Scripts\python.exe run.py
 ```
 
-`run.py` runs `profile → clean → questions → economics → experiment → halo → forecast → visuals → report` and refreshes all artifacts. Optional flags: `--plain`, `--quiet`, `--no-profile`, `--only`, `--skip`.
+`run.py` runs `profile → clean → questions → economics → experiment → halo → forecast → visuals → report` and refreshes all artifacts. Optional flags: `--plain`, `--quiet`, `--no-profile`, `--only`, `--skip`. Each step prints headline metrics, comparison bars and a short reading panel through `nightowl/cli.py`; `--plain` switches to ASCII logs and `--quiet` keeps the pipeline summary.
 
 ### Fresh clone with uv
 
@@ -95,7 +95,7 @@ With the workspace `env/`, prefix commands with `.\env\Scripts\python.exe`; in a
 .\env\Scripts\python.exe -m streamlit run app/dashboard.py
 ```
 
-The dashboard is a read-only presentation layer over `results/*.json`, `results/forecast.csv` and DuckDB, with a light theme configured in `.streamlit/config.toml`. Sidebar filters (city, weeks 9–16, hour band: 00–04 Night / 04–06 / 06–22 Day / 22–24, experiment group) drive live KPIs, weekly charts, city economics and daily trends. The four tabs are arranged around grouped cards and expandable detail: Overview (KPIs, trends, waterfall, CFO what-if lab, city tables behind expanders, Q1–Q12 answer/SQL browser), Experiment (ITT, novelty, subgroups, halo), Forecast (series-synced fan chart and model benchmark) and Ask the Data. Charts favour tooltips, toggles and expanders over static answer captions. If the warehouse is missing, the app builds it on first load.
+The dashboard is a read-only presentation layer over `results/*.json`, `results/forecast.csv` and DuckDB, with a light theme configured in `.streamlit/config.toml`. Sidebar filters (city, weeks 9–16, hour band: 00–04 Night / 04–06 / 06–22 Day / 22–24, experiment group) drive live KPIs, weekly charts, city economics and daily trends. The four tabs are arranged around grouped cards and expandable detail: Overview (KPIs, trends, waterfall, CFO what-if lab, city tables behind expanders, and a Q1–Q12 browser with a question selector, tailored preview chart, answer table or metric card and SQL), Experiment (ITT, novelty, subgroups, halo), Forecast (series-synced fan chart and model benchmark) and Ask the Data (question card plus result card with single-row summary metrics or a question-aware bar/line preview, CSV download and SQL). Charts favour tooltips, toggles and expanders; static figures in `figures/` share the same light palette. If the warehouse is missing, the app builds it on first load.
 
 ### Gemini API key and settings
 

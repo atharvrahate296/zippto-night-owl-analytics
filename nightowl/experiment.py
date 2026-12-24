@@ -443,6 +443,20 @@ def main() -> None:
            "shrinks week over week — i.e. a novelty effect that decays after the early weeks.", ""]
     (REPORTS / "experiment.md").write_text("\n".join(md), encoding="utf-8")
 
+    cli.metric_strip("Primary ITT Readout — Weeks 9–16 (42,000 assigned users)", [
+        ("Frequency lift", f"{freq['lift_pct']:+.2f}%",
+         f"{freq['treat_mean']:.4f} vs {freq['control_mean']:.4f} orders/user"),
+        ("Conversion lift", f"{conv['lift_pct']:+.2f}%",
+         f"{conv['treat_pct']:.2f}% vs {conv['control_pct']:.2f}%"),
+        ("AOV change (night)", f"₹{aov['treat_mean'] - aov['control_mean']:+,.2f}",
+         f"p={aov['welch']['p']:.3f} · lift {aov['lift_pct']:+.2f}%"),
+        ("CM / order difference", f"₹{cmo['diff']:+,.2f}", f"p={cmo['welch']['p']:.3f}"),
+        ("CUPED robustness", f"{cup['lift_pct']:+.2f}%",
+         f"OLS adjusted {adjc['treat_effect_lift_pct']:+.2f}%"),
+        ("Novelty week 16", f"{weekly[-1]['lift_pct']:+.2f}%",
+         f"from {weekly[0]['lift_pct']:+.2f}% in week 9 · p={weekly[-1]['p']:.2f}"),
+    ])
+
     aa_df = pd.DataFrame([
         {"covariate": r["covariate"], "test": r["test"], "stat": r["stat"], "p": r["p"],
          "mean_treat": r["mean_treat"], "mean_control": r["mean_control"],
@@ -514,6 +528,14 @@ def main() -> None:
                  "lift_pct": lambda v: f"{v:+.2f}%", "lift_ci95_low_pct": lambda v: f"{v:+.2f}%",
                  "lift_ci95_high_pct": lambda v: f"{v:+.2f}%", "welch_p": lambda v: f"{v:.2e}"},
     )
+    subgroup_bars = []
+    for sl in ("city", "tenure"):
+        for r in out["subgroups"][sl]:
+            label = str(r["subgroup"]).replace("tenure ", "Tenure ") if sl == "tenure" else r["subgroup"]
+            subgroup_bars.append((label, r["lift_pct"],
+                                  f"CI [{r['lift_ci95_low_pct']:+.1f}, {r['lift_ci95_high_pct']:+.1f}] · p={r['welch_p']:.3f}"))
+    cli.bars("Subgroup frequency lift vs control (night orders / assigned user, %)",
+             subgroup_bars, fmt=lambda v: f"{v:+.2f}%", max_value=25)
 
     cli.df_table(
         "4. Novelty Decay — Weekly ITT Lift",
@@ -544,6 +566,14 @@ def main() -> None:
         panel_rows, aligns={"Coef": "right", "SE (cluster)": "right", "p": "right"},
     )
 
+    cli.insight("Reading the experiment", [
+        f"Free-delivery users place {freq['treat_mean']:.4f} vs {freq['control_mean']:.4f} night orders each "
+        f"(+{freq['lift_pct']:.2f}%, p={freq['welch']['p']:.1e}).",
+        f"The lift decays from {weekly[0]['lift_pct']:+.2f}% in week 9 to {weekly[-1]['lift_pct']:+.2f}% by week 16, "
+        "so the early gain is novelty-heavy.",
+        f"Adjusted OLS ({adjc['treat_effect_lift_pct']:+.2f}%) and CUPED ({cup['lift_pct']:+.2f}%) confirm the raw result; "
+        "AOV is unchanged.",
+    ])
     cli.verdict_panel(
         "Causal Experiment Readout (ITT, weeks 9–16)",
         f"Frequency lift {freq['lift_pct']:+.2f}% (p={freq['welch']['p']:.2e}) — robust to A/A adjustment",
