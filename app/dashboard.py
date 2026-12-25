@@ -75,21 +75,11 @@ def get_con():
             subprocess.run([sys.executable, "-m", "nightowl.clean"], cwd=str(ROOT), check=True)
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-    if "cost_sheet" not in tables or "q01" not in tables:
-        con.close()
-        rw = duckdb.connect(str(DUCKDB_PATH))
-        rw.execute(
-            f"CREATE OR REPLACE VIEW cost_sheet AS "
+    if "cost_sheet" not in tables:
+        con.execute(
+            f"CREATE OR REPLACE TEMP VIEW cost_sheet AS "
             f"SELECT * FROM read_json_auto('{(ROOT / 'data' / 'raw' / 'cost_sheet.json').as_posix()}')"
         )
-        sql_path = ROOT / "sql" / "business_questions.sql"
-        if sql_path.exists():
-            try:
-                rw.execute(sql_path.read_text(encoding="utf-8"))
-            except Exception:  # noqa: BLE001 - cost_sheet view above is already created
-                pass
-        rw.close()
-        con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
     return con
 
 
