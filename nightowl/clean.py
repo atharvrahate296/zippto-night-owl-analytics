@@ -229,6 +229,10 @@ def create_dim_views(con) -> None:
             f"CREATE OR REPLACE VIEW {name} AS "
             f"SELECT * FROM read_csv('{ds}/{name}.csv', header=true, {cols})"
         )
+    con.execute(
+        f"CREATE OR REPLACE VIEW cost_sheet AS "
+        f"SELECT * FROM read_json_auto('{ds}/cost_sheet.json')"
+    )
 
 
 def main() -> None:
