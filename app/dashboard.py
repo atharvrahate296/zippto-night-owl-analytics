@@ -57,8 +57,11 @@ from nightowl.simulator import PRESETS, simulate_footprint  # noqa: E402
 
 st.set_page_config(page_title="Zippto Night Owl · Analytics", page_icon="🌙", layout="wide")
 
-NIGHT, DAY, POS, NEG, NEUTRAL = "#245B8A", "#E9A13B", "#2A9D8F", "#D1495B", "#7C8798"
-INK, MUTED = "#17212B", "#5D6B7A"
+NIGHT, DAY, POS, NEG, NEUTRAL = "#355C8C", "#D99B43", "#2E8B7D", "#C85A67", "#64748B"
+INK, MUTED = "#0F172A", "#475569"
+CITY_COLORS = ["#355C8C", "#D99B43", "#2E8B7D", "#7C6BAE"]
+FORECAST_LINE = "#B87D28"
+CHART_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 SERIES_OPTIONS = ["Total", "Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 CITY_ORDER = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 QUESTION_SQL = question_sql_map(ROOT / "sql" / "business_questions.sql")
@@ -176,12 +179,14 @@ def chart_theme(chart):
     return (
         chart.configure_view(strokeWidth=0)
         .configure_axis(
-            gridColor="#EDF2F7", gridDash=[3, 3], domainColor="#D9E2EC", tickColor="#D9E2EC",
-            labelColor="#5D6B7A", titleColor="#5D6B7A", titleFontWeight="normal",
-            labelFontSize=11, titleFontSize=11,
+            gridColor="#E2E8F0", gridDash=[3, 3], domainColor="#CBD5E1", tickColor="#CBD5E1",
+            labelColor="#334155", titleColor="#334155", titleFontWeight=600,
+            labelFont=CHART_FONT, titleFont=CHART_FONT,
+            labelFontSize=12, titleFontSize=12, labelPadding=6, titlePadding=10,
         )
         .configure_legend(
-            labelColor="#425466", titleColor="#425466", labelFontSize=11, titleFontSize=11,
+            labelColor="#334155", titleColor="#334155", labelFont=CHART_FONT, titleFont=CHART_FONT,
+            labelFontSize=12, titleFontSize=12,
         )
     )
 
@@ -242,13 +247,13 @@ def _two_group_bars(
     label_layers = []
     if not pos.empty:
         label_layers.append(
-            alt.Chart(pos).mark_text(fontSize=11, fontWeight="bold", color=INK, dy=-10).encode(
+            alt.Chart(pos).mark_text(fontSize=12, fontWeight="bold", font=CHART_FONT, color=INK, dy=-10).encode(
                 x=alt.X(f"{label_col}:N", sort=cats), y=f"{value_col}:Q", text="_label:N",
             )
         )
     if not neg.empty:
         label_layers.append(
-            alt.Chart(neg).mark_text(fontSize=11, fontWeight="bold", color=INK, dy=14).encode(
+            alt.Chart(neg).mark_text(fontSize=12, fontWeight="bold", font=CHART_FONT, color=INK, dy=14).encode(
                 x=alt.X(f"{label_col}:N", sort=cats), y=f"{value_col}:Q", text="_label:N",
             )
         )
@@ -290,7 +295,7 @@ def question_chart(qid: str, qa: dict, answers: dict):
                      alt.Tooltip("refund_gmv:Q", title="Refund GMV (₹)", format=",.0f"),
                      alt.Tooltip("net_gmv:Q", title="Net GMV (₹)", format=",.0f")])
         labels = base.mark_text(align="left", dx=5, color=INK, fontWeight="bold",
-                                fontSize=11).encode(text="_label:N")
+                                font=CHART_FONT, fontSize=12).encode(text="_label:N")
         return (bars + labels).properties(height=200)
 
     if qid == "q03":
@@ -311,13 +316,13 @@ def question_chart(qid: str, qa: dict, answers: dict):
                     axis=alt.Axis(values=[0, 20, 40, 60, 80, 100])),
         )
         bars = base.mark_bar(cornerRadius=4, size=24).encode(
-            color=alt.Color("window:N", scale=alt.Scale(domain=cats, range=[NIGHT, "#C9D3DF"]),
+            color=alt.Color("window:N", scale=alt.Scale(domain=cats, range=[NIGHT, "#CBD5E1"]),
                             legend=None),
             tooltip=[alt.Tooltip("window:N", title="Window"),
                      alt.Tooltip("orders:Q", title="Delivered orders", format=","),
                      alt.Tooltip("share_pct:Q", title="Share (%)", format=".2f")])
         labels = base.mark_text(align="left", dx=5, color=INK, fontWeight="bold",
-                                fontSize=11).encode(text="_label:N")
+                                font=CHART_FONT, fontSize=12).encode(text="_label:N")
         return (bars + labels).properties(height=175)
 
     if qid == "q04":
@@ -361,13 +366,13 @@ def question_chart(qid: str, qa: dict, answers: dict):
         bars = base.mark_bar(cornerRadius=4, size=22).encode(
             color=alt.Color("city:N", scale=alt.Scale(
                 domain=cities,
-                range=[NEG if c == worst else "#D9A3AC" for c in cities]), legend=None),
+                range=[NEG if c == worst else "#E2A8B0" for c in cities]), legend=None),
             tooltip=[alt.Tooltip("city:N", title="City"),
                      alt.Tooltip("night_delivered_orders:Q", title="Night orders", format=","),
                      alt.Tooltip("contribution_margin_total:Q", title="Night CM (₹)", format=",.0f"),
                      alt.Tooltip("cm_per_night_order:Q", title="CM / order (₹)", format=",.2f")])
         labels = base.mark_text(align="right", dx=-5, color=INK, fontWeight="bold",
-                                fontSize=11).encode(text="_label:N")
+                                font=CHART_FONT, fontSize=12).encode(text="_label:N")
         return (bars + labels).properties(height=200)
 
     if qid == "q08":
@@ -394,17 +399,17 @@ def question_chart(qid: str, qa: dict, answers: dict):
         )
         bars = base.mark_bar(height=42, cornerRadius=4).encode(
             color=alt.Color("segment:N", scale=alt.Scale(
-                domain=segs, range=[POS, "#DCE4EE"]),
+                domain=segs, range=[POS, "#E2E8F0"]),
                 legend=alt.Legend(title=None, orient="top")),
             tooltip=[alt.Tooltip("segment:N", title="Customer group"),
                      alt.Tooltip("customers:Q", title="Customers", format=","),
                      alt.Tooltip("pct:Q", title="Share (%)", format=".2f")])
-        labels = alt.Chart(data).mark_text(fontSize=11, fontWeight="bold").encode(
+        labels = alt.Chart(data).mark_text(fontSize=12, fontWeight="bold", font=CHART_FONT).encode(
             y=alt.Y("group:N", title=None),
             x=alt.X("mid:Q", scale=alt.Scale(domain=[0, 100])),
             text="_label:N",
             color=alt.Color("segment:N", scale=alt.Scale(
-                domain=segs, range=["#FFFFFF", "#425466"]), legend=None),
+                domain=segs, range=["#FFFFFF", "#334155"]), legend=None),
         )
         return (bars + labels).properties(height=120)
 
@@ -649,7 +654,7 @@ def build_result_chart(plot: pd.DataFrame, x_col: str, y_col: str, temporal: boo
         neg = data[values < 0]
         if not pos.empty:
             labels.append(alt.Chart(pos).mark_text(
-                fontSize=11, fontWeight="bold", color=INK, align="left", dx=6,
+                fontSize=12, fontWeight="bold", font=CHART_FONT, color=INK, align="left", dx=6,
             ).encode(
                 y=alt.Y(field=x_col, type="nominal", sort=None),
                 x=alt.X(field=y_col, type="quantitative",
@@ -658,7 +663,7 @@ def build_result_chart(plot: pd.DataFrame, x_col: str, y_col: str, temporal: boo
             ))
         if not neg.empty:
             labels.append(alt.Chart(neg).mark_text(
-                fontSize=11, fontWeight="bold", color=INK, align="right", dx=-6,
+                fontSize=12, fontWeight="bold", font=CHART_FONT, color=INK, align="right", dx=-6,
             ).encode(
                 y=alt.Y(field=x_col, type="nominal", sort=None),
                 x=alt.X(field=y_col, type="quantitative",
@@ -680,7 +685,7 @@ def build_result_chart(plot: pd.DataFrame, x_col: str, y_col: str, temporal: boo
     neg = data[values < 0]
     if not pos.empty:
         labels.append(alt.Chart(pos).mark_text(
-            fontSize=11, fontWeight="bold", color=INK, dy=-10,
+            fontSize=12, fontWeight="bold", font=CHART_FONT, color=INK, dy=-10,
         ).encode(
             x=alt.X(field=x_col, type="nominal", sort=None),
             y=alt.Y(field=y_col, type="quantitative",
@@ -689,7 +694,7 @@ def build_result_chart(plot: pd.DataFrame, x_col: str, y_col: str, temporal: boo
         ))
     if not neg.empty:
         labels.append(alt.Chart(neg).mark_text(
-            fontSize=11, fontWeight="bold", color=INK, dy=14,
+            fontSize=12, fontWeight="bold", font=CHART_FONT, color=INK, dy=14,
         ).encode(
             x=alt.X(field=x_col, type="nominal", sort=None),
             y=alt.Y(field=y_col, type="quantitative",
@@ -769,52 +774,63 @@ nl = load_json("results/nl2sql.json")
 st.markdown(
     """
     <style>
-      :root { --ink:#17212B; --muted:#5D6B7A; --line:#DDE5EE; --accent:#245B8A; --accent-soft:#EEF4FA; }
-      .stApp { background:#F5F7FA; }
-      .block-container { max-width: 1460px; padding-top: 1.9rem; padding-bottom: 3rem; }
-      [data-testid="stSidebar"] { background:#FFFFFF; border-right:1px solid var(--line); }
-      [data-testid="stSidebar"] h1 { font-size: 1.38rem !important; font-weight: 760 !important;
-                                     letter-spacing:-.02em; margin-bottom:.1rem; }
-      [data-testid="stSidebar"] hr { margin: .85rem 0; }
-      h1 { font-size: 1.95rem !important; font-weight: 760 !important; letter-spacing: -.03em;
-           color: var(--ink); margin-bottom:.1rem; }
-      h2, h3 { color: var(--ink) !important; letter-spacing: -.02em; }
-      h3 { font-size: 1.2rem !important; font-weight: 700 !important; margin-top: .55rem !important; }
-      [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
-          color: var(--muted); font-size: .82rem; line-height: 1.45;
+      :root {
+        --ink:#0F172A; --muted:#475569; --line:#E2E8F0;
+        --accent:#355C8C; --accent-soft:#EBF1F8; --surface:#FFFFFF;
       }
-      div[data-testid="stMetric"] { background:#FFFFFF; border:1px solid var(--line); border-radius:14px;
-          padding:.78rem .95rem .72rem; box-shadow:0 2px 8px rgba(23,33,51,.035); }
-      div[data-testid="stMetricLabel"] p { color:var(--muted) !important; font-size:.76rem !important;
-          font-weight:650 !important; letter-spacing:.015em; }
-      div[data-testid="stMetricValue"] { color:var(--ink) !important; font-size:1.42rem !important;
-          font-weight:740 !important; letter-spacing:-.02em; }
-      div[data-testid="stMetricDelta"] { font-size:.76rem !important; }
-      div[class*="st-key-card_"] { background:#FFFFFF; border:1px solid var(--line); border-radius:16px;
-          padding:1rem 1.1rem .95rem; box-shadow:0 4px 16px rgba(23,33,51,.045); }
-      div[data-testid="stTabs"] [role="tablist"] { gap:.35rem; border-bottom:1px solid var(--line);
-          padding-bottom:.35rem; }
-      div[data-testid="stTabs"] button[role="tab"] { border-radius:999px; padding:.42rem .95rem;
-          font-weight:650; color:var(--muted); }
-      div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] { background:var(--accent-soft);
-          color:var(--accent); }
-      div[data-testid="stTabs"] button[role="tab"]:hover { color:var(--accent); }
+      .stApp { background:#F8FAFC; color:var(--ink); }
+      .block-container { max-width: 1460px; padding-top: 1.9rem; padding-bottom: 3rem; }
+      [data-testid="stSidebar"] { background:var(--surface); border-right:1px solid var(--line); }
+      [data-testid="stSidebar"] h1 { font-size: 1.4rem !important; font-weight: 700 !important;
+                                     letter-spacing:-.02em; margin-bottom:.1rem; color:var(--ink); }
+      [data-testid="stSidebar"] hr { margin: .85rem 0; }
+      h1 { font-size: 1.95rem !important; font-weight: 700 !important; letter-spacing: -.025em;
+           color: var(--ink); margin-bottom:.15rem; line-height: 1.25; }
+      h2, h3 { color: var(--ink) !important; letter-spacing: -.015em; }
+      h3 { font-size: 1.22rem !important; font-weight: 650 !important; margin-top: .55rem !important; }
+      p, li { line-height: 1.55; }
+      [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+          color: var(--muted); font-size: .875rem; line-height: 1.5;
+      }
+      div[data-testid="stMetric"] { background:var(--surface); border:1px solid var(--line); border-radius:14px;
+          padding:.85rem 1rem .78rem; box-shadow:0 2px 10px rgba(15,23,42,.035); }
+      div[data-testid="stMetricLabel"] p { color:var(--muted) !important; font-size:.82rem !important;
+          font-weight:600 !important; letter-spacing:.01em; }
+      div[data-testid="stMetricValue"] { color:var(--ink) !important; font-size:1.5rem !important;
+          font-weight:700 !important; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+      div[data-testid="stMetricDelta"] { font-size:.82rem !important; font-weight:500 !important; }
+      div[class*="st-key-card_"] { background:var(--surface); border:1px solid var(--line); border-radius:16px;
+          padding:1.05rem 1.15rem 1rem; box-shadow:0 4px 16px rgba(15,23,42,.04); }
+      div[data-testid="stTabs"] [role="tablist"] {
+          gap: 1.75rem; border-bottom: 1px solid var(--line);
+          margin-top: .35rem; margin-bottom: .75rem;
+      }
+      div[data-testid="stTabs"] button[role="tab"] {
+          padding: .55rem .15rem; font-weight: 600; font-size: .95rem;
+          color: var(--muted); background: transparent; border-radius: 0;
+      }
+      div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+          color: var(--accent);
+      }
+      div[data-testid="stTabs"] button[role="tab"]:hover {
+          color: var(--accent);
+      }
       div[data-testid="stExpander"] { border:1px solid var(--line); border-radius:12px;
-          background:rgba(255,255,255,.78); }
-      div[data-testid="stExpander"] summary { font-weight:600; color:#34465A; }
+          background:rgba(255,255,255,.88); }
+      div[data-testid="stExpander"] summary { font-weight:600; color:#334155; font-size:.92rem; }
       div[data-testid="stPills"] button { border-radius:999px !important; }
       .stButton > button, button[data-testid="stBaseButton-secondaryFormSubmit"] {
-          border-radius:10px; font-weight:650; }
-      div[data-testid="stSidebar"] div[data-testid="stExpander"] { background:#F9FBFD; }
+          border-radius:10px; font-weight:600; }
+      div[data-testid="stSidebar"] div[data-testid="stExpander"] { background:#F8FAFC; }
       div[data-testid="stForm"] { border:1px solid var(--line); border-radius:14px;
-          padding:1rem 1rem .85rem; background:#FBFCFE; }
-      .question-hero { display:flex; gap:.6rem; align-items:flex-start; margin:.1rem 0 .45rem; }
-      .question-badge { background:var(--accent-soft); color:var(--accent); border:1px solid #D8E5F2;
-          border-radius:9px; font-weight:750; font-size:.8rem; padding:.2rem .5rem; letter-spacing:.02em;
+          padding:1rem 1rem .85rem; background:#F8FAFC; }
+      .question-hero { display:flex; gap:.65rem; align-items:flex-start; margin:.15rem 0 .5rem; }
+      .question-badge { background:var(--accent-soft); color:var(--accent); border:1px solid #C8D9EC;
+          border-radius:9px; font-weight:700; font-size:.82rem; padding:.22rem .55rem; letter-spacing:.02em;
           white-space:nowrap; margin-top:.12rem; }
-      .question-title { font-size:1.08rem; font-weight:760; color:var(--ink); line-height:1.35;
+      .question-title { font-size:1.12rem; font-weight:700; color:var(--ink); line-height:1.4;
           letter-spacing:-.015em; }
-      .question-text { color:var(--muted); font-size:.86rem; line-height:1.5; margin:0 0 .7rem; }
+      .question-text { color:var(--muted); font-size:.92rem; line-height:1.55; margin:0 0 .7rem; }
       hr { border-color:var(--line); }
     </style>
     """,
@@ -846,10 +862,11 @@ with st.sidebar:
     group = st.selectbox("Experiment group", EXPERIMENT_GROUPS, key="filter_group",
                          help="Filter live KPIs by randomised experiment arm.")
     band = HOUR_BANDS[band_label]
-    st.button("Reset filters", key="reset_filters", on_click=reset_filters)
+    st.button("Reset filters", key="reset_filters", on_click=reset_filters,
+              icon=":material/restart_alt:", width="stretch")
     st.caption("Charts follow the live slice; canonical benchmarks remain full-sample.")
     st.divider()
-    with st.expander("Settings · Gemini API key", expanded=False):
+    with st.expander("Settings · Gemini API key", expanded=False, icon=":material/key:"):
         st.text_input(
             "Your Gemini API key (optional)",
             type="password",
@@ -877,8 +894,9 @@ with st.sidebar:
                     st.error(f"Connection failed: {e}")
 
 st.title("Night Owl performance")
-st.caption("Zippto's 00:00–04:00 IST delivery pilot · "
-           f"Live slice: {filter_summary(city, weeks, band_label, group)}")
+st.caption(
+    f"Zippto's 00:00–04:00 IST delivery pilot  ·  {filter_summary(city, weeks, band_label, group)}"
+)
 
 tabs = st.tabs(["Overview", "Experiment", "Forecast", "Ask the Data"])
 
@@ -912,14 +930,16 @@ with tabs[0]:
     r2[3].metric("Refund rate", pct_text(k["refund_rate_pct"]),
                  help="Refunded GMV as % of delivered GMV.")
 
-    st.divider()
+    st.space("small")
     st.subheader("Trends & margin")
     left, right = st.columns([1.15, 1], gap="large")
     with left:
         with st.container(border=True, key="card_weekly_trend"):
             st.markdown("**Weekly trend**")
-            metric = st.radio("Metric", ["Orders", "Net GMV", "Night share %"], horizontal=True,
-                              key="weekly_metric", label_visibility="collapsed")
+            metric = st.segmented_control(
+                "Metric", ["Orders", "Net GMV", "Night share %"],
+                default="Orders", key="weekly_metric", label_visibility="collapsed",
+            ) or "Orders"
             wm = weekly_metrics_cached(city, weeks, band, group)
             if len(wm):
                 brush = alt.selection_interval(encodings=["x"], name="brush")
@@ -971,14 +991,16 @@ with tabs[0]:
             wh_l, wh_r = st.columns([1.5, 1], vertical_alignment="bottom")
             wh_l.markdown(
                 "**Margin waterfall**  \n"
-                "<span style='color:#5D6B7A;font-size:.8rem'>₹ per delivered order · canonical</span>",
+                "<span style='color:#475569;font-size:.85rem'>₹ per delivered order · canonical</span>",
                 unsafe_allow_html=True,
             )
             wf = econ.get("waterfall", {})
             if wf:
                 with wh_r:
-                    wf_mode = st.radio("Window", ["Night", "Day"], horizontal=True, key="wf_window",
-                                       label_visibility="collapsed")
+                    wf_mode = st.segmented_control(
+                        "Window", ["Night", "Day"],
+                        default="Night", key="wf_window", label_visibility="collapsed",
+                    ) or "Night"
                 w = wf[wf_mode.lower()]
                 wdf = pd.DataFrame(waterfall_steps(w))
                 labels = ["Net revenue", "Rider", "Packaging", "Store pool", "Net CM"]
@@ -1006,7 +1028,7 @@ with tabs[0]:
                         f"over {econ['store_night_spine']['spine_rows']} store-nights."
                     )
 
-    st.divider()
+    st.space("small")
     st.subheader("CFO what-if lab")
     st.caption("Adjust the footprint and pricing levers to test scenarios against the canonical night baseline.")
     ctrl_col, out_col = st.columns([1, 1.25], gap="large")
@@ -1072,13 +1094,13 @@ with tabs[0]:
                            "Target AOV scales the 22% net goods margin after city discount/refund rates; the "
                            "delivery fee adds per order.")
 
-    st.divider()
+    st.space("small")
     st.subheader("City economics")
     with st.container(border=True, key="card_city_trend"):
         head_l, head_r = st.columns([3, 1], vertical_alignment="bottom")
         head_l.markdown(
             "**Daily delivered orders by city**  \n"
-            "<span style='color:#5D6B7A;font-size:.8rem'>Live slice · hover for values · scroll to zoom · drag to pan</span>",
+            "<span style='color:#475569;font-size:.85rem'>Live slice · hover for values · scroll to zoom · drag to pan</span>",
             unsafe_allow_html=True,
         )
         cs = city_daily_cached(city, weeks, band, group)
@@ -1094,7 +1116,7 @@ with tabs[0]:
             cbase = alt.Chart(long_city).encode(
                 x=alt.X("date:T", title=None),
                 y=alt.Y("orders:Q", title="Delivered orders" + (" (7-day avg)" if use_ma else "")),
-                color=alt.Color("city:N", scale=alt.Scale(domain=CITY_ORDER, range=[NIGHT, DAY, POS, NEG]),
+                color=alt.Color("city:N", scale=alt.Scale(domain=CITY_ORDER, range=CITY_COLORS),
                                 legend=alt.Legend(title=None, orient="top")),
             )
             clines = cbase.mark_line(strokeWidth=2).encode(
@@ -1158,7 +1180,7 @@ with tabs[0]:
                                      "Break-even fee (₹)", format="%.2f"),
                              })
 
-    st.divider()
+    st.space("small")
     st.subheader("Business questions")
     with st.container(border=True, key="card_questions"):
         st.caption("Canonical since-launch answers (weeks 9–16). Pick a question to inspect its answer table "
@@ -1228,8 +1250,10 @@ with tabs[1]:
         with left:
             with st.container(border=True, key="card_novelty"):
                 st.markdown("**Novelty decay**")
-                nov_metric = st.radio("Metric", ["Frequency lift %", "Orders per user: treat vs control"],
-                                      horizontal=True, key="novelty_metric", label_visibility="collapsed")
+                nov_metric = st.segmented_control(
+                    "Metric", ["Frequency lift %", "Orders per user: treat vs control"],
+                    default="Frequency lift %", key="novelty_metric", label_visibility="collapsed",
+                ) or "Frequency lift %"
                 if city != "All":
                     wdf = city_novelty_cached(city).copy()
                     wdf["week_num"] = wdf["week"]
@@ -1255,7 +1279,7 @@ with tabs[1]:
                     nlayers.append(nbase.mark_point(size=65, filled=True, color=NIGHT).encode(
                         y="lift_pct:Q", tooltip=tip_cols).add_params(nearest))
                     nlayers.append(alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(
-                        strokeDash=[4, 4], color="#9AA7B5").encode(y="y:Q"))
+                        strokeDash=[4, 4], color="#94A3B8").encode(y="y:Q"))
                     nlayers.append(alt.Chart(wdf).mark_rule(color=NEUTRAL, strokeDash=[4, 4]).encode(
                         x="week:O",
                         opacity=alt.condition(nearest, alt.value(0.75), alt.value(0)),
@@ -1326,7 +1350,7 @@ with tabs[1]:
                     slayers.append(alt.Chart(pd.DataFrame({"x": [overall_lift]})).mark_rule(
                         color=NIGHT, strokeDash=[5, 5]).encode(x="x:Q"))
                 slayers.append(alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(
-                    strokeDash=[3, 3], color="#9AA7B5").encode(x="x:Q"))
+                    strokeDash=[3, 3], color="#94A3B8").encode(x="x:Q"))
                 st.altair_chart(chart_theme(alt.layer(*slayers).add_params(shover).properties(height=265)),
                                 width="stretch")
                 hint = "Hover a row for estimates and CI."
@@ -1344,7 +1368,7 @@ with tabs[1]:
             st.dataframe(aat[["covariate", "test", "stat", "p", "mean_treat", "mean_control", "pass_p_gt_0.05"]],
                          hide_index=True, width="stretch")
 
-    st.divider()
+    st.space("small")
     st.subheader("Daytime halo & cannibalisation")
     if halo:
         d = halo["did"]
@@ -1394,8 +1418,10 @@ with tabs[2]:
                                       key=f"fc_series_{default_series}",
                                       help="Starts on the sidebar city when one is selected.")
             with fcol2:
-                granularity = st.radio("Granularity", ["Weekly", "Daily"], horizontal=True,
-                                       key="fc_granularity")
+                granularity = st.segmented_control(
+                    "Granularity", ["Weekly", "Daily"],
+                    default="Weekly", key="fc_granularity",
+                ) or "Weekly"
             with fcol3:
                 show80 = st.checkbox("80% PI", value=True, key="fc_show80")
             with fcol4:
@@ -1422,7 +1448,7 @@ with tabs[2]:
             if len(fdf):
                 bridge = pd.DataFrame({"date": [act["date"].iloc[-1], fdf["date"].iloc[0]],
                                        "value": [float(act["actual"].iloc[-1]), float(fdf["yhat"].iloc[0])]})
-                layers.append(alt.Chart(bridge).mark_line(color="#B7791F", strokeDash=[4, 4],
+                layers.append(alt.Chart(bridge).mark_line(color=FORECAST_LINE, strokeDash=[4, 4],
                                                           strokeWidth=1.8).encode(x="date:T", y="value:Q"))
         if len(fdf):
             if show95:
@@ -1431,7 +1457,7 @@ with tabs[2]:
             if show80:
                 layers.append(alt.Chart(fdf).mark_area(opacity=0.28, color=DAY).encode(
                     x=alt.X("date:T", title=None), y=alt.Y("lo80:Q"), y2="hi80:Q"))
-            fmark = alt.Chart(fdf).mark_line(color="#B7791F", strokeWidth=2.4, strokeDash=[6, 4],
+            fmark = alt.Chart(fdf).mark_line(color=FORECAST_LINE, strokeWidth=2.4, strokeDash=[6, 4],
                                              point=(granularity == "Weekly"))
             tip_fc = [alt.Tooltip("date:T", title="Date"), alt.Tooltip("yhat:Q", title="Forecast", format=",.1f")]
             layers.append(fmark.encode(
@@ -1479,7 +1505,7 @@ with tabs[2]:
 
 # Tab 4: Ask the Data (NL-to-SQL)
 with tabs[3]:
-    st.subheader("Ask the Data")
+    st.subheader("Natural-language SQL explorer")
     st.caption("Ask a plain-English question and get one read-only DuckDB query, a result preview and a chart. "
                f"Active key source: {key_source}. Without a key, gold-set questions return reference SQL.")
     con = get_con()

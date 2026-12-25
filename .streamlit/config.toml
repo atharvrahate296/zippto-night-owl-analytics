@@ -1,10 +1,58 @@
 [theme]
 base = "light"
-primaryColor = "#245B8A"
-backgroundColor = "#F6F8FB"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#17212B"
-linkColor = "#245B8A"
-borderColor = "#D9E2EC"
-dataframeBorderColor = "#D9E2EC"
-font = "sans serif"
+primaryColor = "#355C8C"
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#EFF4F9"
+textColor = "#0F172A"
+linkColor = "#2E5280"
+borderColor = "#E2E8F0"
+codeBackgroundColor = "#F1F5F9"
+codeTextColor = "#1E293B"
+dataframeBorderColor = "#E2E8F0"
+dataframeHeaderBackgroundColor = "#F1F5F9"
+dataframeHeaderTextColor = "#334155"
+blueColor = "#355C8C"
+greenColor = "#2E8B7D"
+yellowColor = "#C98A2C"
+orangeColor = "#D99B43"
+redColor = "#C85A67"
+violetColor = "#7C6BAE"
+grayColor = "#64748B"
+chartCategoricalColors = [
+    "#355C8C",
+    "#D99B43",
+    "#2E8B7D",
+    "#7C6BAE",
+    "#C85A67",
+    "#4A89AA",
+    "#64748B",
+]
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 15
+baseFontWeight = 400
+codeFontSize = "13.5px"
+headingFontSizes = ["28px", "22px", "18px", "16px", "15px", "13px"]
+headingFontWeights = [700, 650, 600, 600, 500, 500]
+metricValueFontSize = "1.65rem"
+metricValueFontWeight = 700
+baseRadius = "0.75rem"
+buttonRadius = "0.6rem"
+showWidgetBorder = true
+showSidebarBorder = true
+linkUnderline = false
+paddingTop = "1.25rem"
+paddingBottom = "2.5rem"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F1F5F9"
+codeBackgroundColor = "#F1F5F9"
+codeTextColor = "#1E293B"
+textColor = "#0F172A"
+borderColor = "#E2E8F0"
+primaryColor = "#355C8C"
+linkColor = "#2E5280"
+paddingTop = "1rem"
+paddingBottom = "1.5rem"
