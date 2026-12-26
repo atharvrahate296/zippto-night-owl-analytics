@@ -6,6 +6,51 @@
 
 ---
 
+## Judge's Navigation Guide
+
+| What to inspect | Where to look | Highlights |
+| :--- | :--- | :--- |
+| **Executive Report & CFO Memo** | [`reports/report.md`](reports/report.md) | One-page CFO decision memo, Q1–Q12 answer table with SQL, and method appendix |
+| **Canonical Q1–Q12 Answers** | [`reports/answer_table.md`](reports/answer_table.md) | SQL ≡ pandas parity-verified answers to all 12 business questions |
+| **Interactive Dashboard** | [`app/dashboard.py`](app/dashboard.py) | 4-tab Streamlit workspace: Overview, Experiment, Forecast, Ask the Data |
+| **Methodology & Data Quality** | [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md) | Cleaning rules, dual-engine parity gates, causal design, and conformal PIs |
+| **Automated Verification** | [`tests/test_project.py`](tests/test_project.py) | 24 tests covering data parity, analytical contracts, and headless UI (`AppTest`) |
+
+---
+
+## Architecture & Pipeline
+
+The project separates immutable raw data, dual-engine (DuckDB SQL + pandas) analytics, machine-readable outputs, and a modular read-only Streamlit UI:
+
+```mermaid
+flowchart LR
+    Raw["data/raw/<br/>(orders, customers, stores, cost_sheet)"] --> Clean["nightowl/clean.py<br/>+ sql/clean_orders.sql"]
+    Clean --> WH["data/processed/<br/>zippto.duckdb &amp; orders_clean.parquet"]
+    WH --> Core["nightowl/ Analytics<br/>questions · economics · experiment<br/>halo · forecast · nl2sql"]
+    Core --> Out["results/*.json, *.csv<br/>reports/*.md · figures/*.png"]
+    WH --> UI["app/dashboard.py<br/>(Read-only Streamlit UI)"]
+    Out --> UI
+```
+
+### Dashboard Module Structure (`app/`)
+
+- [`app/dashboard.py`](app/dashboard.py): Slim entrypoint — page config, sidebar filters, Gemini API key settings, and tab routing.
+- [`app/data.py`](app/data.py): Read-only DuckDB connection (`get_con()`, with automatic cold-start warehouse build), mtime-aware `@st.cache_data` loaders, and metric formatters.
+- [`app/charts.py`](app/charts.py): Altair chart builders for the canonical Q1–Q12 browser.
+- [`app/nl2sql_ui.py`](app/nl2sql_ui.py): "Ask the Data" NL-to-SQL execution, offline reference-SQL fallback, and auto-charting.
+- [`app/styles.py`](app/styles.py): Light-mode CSS styling paired with [`.streamlit/config.toml`](.streamlit/config.toml).
+- `app/tabs/`: Dedicated modules for `overview.py`, `experiment.py`, `forecast.py`, and `ask_data.py`.
+
+---
+
+## Executive Visuals
+
+| Unit Economics Waterfall | Experiment Novelty Decay | 4-Week Demand Forecast |
+| :---: | :---: | :---: |
+| ![Night vs Day Margin Waterfall](figures/01_margin_waterfall.png) | ![Weekly Novelty Decay](figures/03_novelty_decay.png) | ![4-Week Night Demand Forecast](figures/06_forecast_fan.png) |
+
+---
+
 ## Installation & Quick Start
 
 ### Option A: Setup & Run with `uv` (Recommended for Fresh Clones)
@@ -15,7 +60,7 @@
 pip install uv
 
 # 2. Provision Python 3.11 and install pinned dependencies from pyproject.toml / uv.lock
-uv sync
+uv sync --frozen
 
 # 3. Launch the interactive dashboard
 uv run streamlit run app/dashboard.py
@@ -44,6 +89,7 @@ uv run pytest -q
 
 | Command | Output / Purpose |
 | :--- | :--- |
+| `python -m nightowl.run_pipeline` | Full end-to-end orchestrator (also invoked by [`run.py`](run.py)) |
 | `python -m nightowl.profile` | Raw data profiling (`data/processed/raw_profile.json`) |
 | `python -m nightowl.clean` | Cleaned warehouse (`zippto.duckdb`, `orders_clean.parquet`, `cleaning_audit.json`) |
 | `python -m nightowl.questions` | Canonical Q1–Q12 answers (`reports/answer_table.md`, `results/answers.json`) |
@@ -51,7 +97,7 @@ uv run pytest -q
 | `python -m nightowl.experiment` | Causal ITT readout, novelty & subgroups (`results/experiment.json`) |
 | `python -m nightowl.halo` | Daytime DiD & 1:1 PSM halo check (`results/halo.json`) |
 | `python -m nightowl.forecast` | 4-week demand forecast & conformal PIs (`results/forecast.json`, `results/forecast.csv`) |
-| `python -m nightowl.report` | Assembles `reports/report.md` from the CFO memo and answer table (preserves a curated report when optional sources are absent) |
+| `python -m nightowl.report` | Assembles `reports/report.md` from the CFO memo and answer table |
 | `python -m nightowl.visuals` | Six 300-DPI charts (`figures/01_margin_waterfall.png` … `06_forecast_fan.png`) |
 | `python -m nightowl.nl2sql --selftest` | 15/15 NL-to-SQL sandbox self-test (live Gemini run requires `GEMINI_API_KEY`) |
 
@@ -94,14 +140,14 @@ uv run pytest -q
 [`app/dashboard.py`](app/dashboard.py) is a read-only Streamlit workspace over `results/` and DuckDB (`read_only=True` connection), featuring:
 - **Sidebar filters:** City, Weeks (9–16), IST Hour Band, Experiment Group, and optional session-only Gemini API key in **Settings**.
 - **Four tabs:** **Overview** (live KPIs, weekly brushing, margin waterfall, CFO footprint/pricing simulator, city tables, Q1–Q12 browser), **Experiment** (ITT metrics, novelty decay, subgroup plot, A/A balance), **Forecast** (daily/weekly fan chart with 80%/95% PIs and model benchmark), and **Ask the Data** (NL-to-SQL explorer with CSV export).
-- **Cloud deployment:** `requirements.txt` mirrors pinned dependencies for Streamlit Community Cloud; on cold start, `app/dashboard.py` builds `data/processed/zippto.duckdb` from tracked `data/raw/orders.csv` automatically. Add `GEMINI_API_KEY` in Cloud secrets to enable live NL-to-SQL (or use offline gold-set fallback without a key).
+- **Cloud deployment:** [`requirements.txt`](requirements.txt) is exported directly from [`uv.lock`](uv.lock) for exact reproducibility on Streamlit Community Cloud. On cold start, `app/dashboard.py` builds `data/processed/zippto.duckdb` from tracked `data/raw/orders.csv` automatically. Add `GEMINI_API_KEY` in Cloud secrets to enable live NL-to-SQL (or use offline gold-set fallback without a key).
 
 ---
 
 ## Verification & Repository Layout
 
 ```powershell
-.\env\Scripts\python.exe -m pytest -q
+uv run pytest -q
 ```
 
 - **Tests:** [`tests/test_project.py`](tests/test_project.py), [`tests/test_correctness.py`](tests/test_correctness.py), and [`tests/test_dashboard.py`](tests/test_dashboard.py) verify SQL ≡ Python parity (335,647 rows × 23 columns and Q1–Q12), analytical correctness, Gemini routing, and headless Streamlit rendering.
@@ -109,16 +155,23 @@ uv run pytest -q
 ```text
 .
 ├── run.py                     # Full pipeline entry point
-├── app/dashboard.py           # Read-only Streamlit dashboard
+├── app/
+│   ├── dashboard.py           # Streamlit entrypoint & sidebar routing
+│   ├── data.py                # DuckDB connection, cached loaders & formatters
+│   ├── charts.py              # Q1–Q12 Altair chart builders
+│   ├── nl2sql_ui.py           # Ask-the-Data execution, fallback & auto-charting
+│   ├── styles.py              # Light-theme CSS styling
+│   └── tabs/                  # Modular tab renderers (overview, experiment, forecast, ask_data)
 ├── nightowl/                  # Core analytics, simulator, queries & NL-to-SQL
 ├── sql/                       # Cleaning SQL & Q1–Q12 views
 ├── data/raw/                  # Immutable input datasets
+├── docs/                      # Problem statement & methodology
 ├── reports/
 │   ├── report.md              # Standalone executive & technical report (with CFO memo)
 │   └── answer_table.md        # Canonical Q1–Q12 answers & SQL
 ├── results/                   # Machine-readable JSON/CSV outputs
 ├── figures/                   # Six 300-DPI executive charts
-└── tests/                     # Automated test suite
+└── tests/                     # Automated test suite (24 tests)
 ```
 
 ## License

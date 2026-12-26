@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here by date.
 
+## 2026-12-27
+
+### Refactored
+- Split the monolithic 2,027-line `app/dashboard.py` into focused, maintainable modules under `app/` (`styles.py`, `data.py`, `charts.py`, `nl2sql_ui.py`, and `tabs/overview.py`, `tabs/experiment.py`, `tabs/forecast.py`, `tabs/ask_data.py`), preserving all analytical logic, widget keys, and visual behaviour.
+
+### Fixed
+- Aligned `requirements.txt` with `uv.lock` via `uv export --frozen --no-hashes --no-emit-project` for reproducible Streamlit Community Cloud and devcontainer deployments.
+- Removed `.github/workflows` from `.gitignore` so CI workflow definitions are properly tracked.
+- Removed unused imports in `nightowl/forecast.py` and `nightowl/questions.py`, stripped the UTF-8 BOM from `nightowl/visuals.py`, and added `"unfiltered"` to `SCOPE_LABELS` in `nightowl/dashboard_ui.py`.
+
+### Improved
+- Added accessible `alt=` descriptions to dashboard charts and dataframes and updated the page/sidebar icon to `:material/nights_stay:`.
+- Expanded `README.md` with a judge's navigation guide, Mermaid architecture diagram, modular `app/` layout, embedded executive figures, and updated setup/verification instructions.
+
 ## 2026-12-26
 
 ### Fixed
