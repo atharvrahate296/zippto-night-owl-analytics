@@ -41,6 +41,7 @@ FULLY_LOADED_CM_HELP = (
 SCOPE_LABELS: dict[str, str] = {
     "live": "LIVE SLICE",
     "canonical": "CANONICAL FULL-SAMPLE",
+    "unfiltered": "UNFILTERED",
 }
 KNOWN_BENCHMARK_KINDS = {"official", "adversarial"}
 
