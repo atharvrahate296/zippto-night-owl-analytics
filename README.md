@@ -6,7 +6,7 @@
 
 ---
 
-## Judge's Navigation Guide
+## Deliverables & Key Entry Points
 
 | What to inspect | Where to look | Highlights |
 | :--- | :--- | :--- |

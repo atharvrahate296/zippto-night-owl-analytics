@@ -14,7 +14,7 @@ All notable changes to this project are documented here by date.
 
 ### Improved
 - Added accessible `alt=` descriptions to dashboard charts and dataframes and updated the page/sidebar icon to `:material/nights_stay:`.
-- Expanded `README.md` with a judge's navigation guide, Mermaid architecture diagram, modular `app/` layout, embedded executive figures, and updated setup/verification instructions.
+- Expanded `README.md` with a deliverables & entry-points table, Mermaid architecture diagram, modular `app/` layout, embedded executive figures, and updated setup/verification instructions.
 
 ## 2026-12-26
 
