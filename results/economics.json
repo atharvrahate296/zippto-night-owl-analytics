@@ -34,7 +34,7 @@
       "net_goods_margin": 17901519.76,
       "delivery_fee": 2165745.0,
       "refund_gmv": -1503782.75,
-      "refund_impact_on_net_revenue": 330832.2,
+      "refund_impact_on_net_revenue": 330832.21,
       "net_revenue": 19736432.55,
       "rider_cost": 5026270.0,
       "packaging_cost": 1010681.0,
@@ -204,6 +204,136 @@
     "night_current_orders_per_store_night": 32.75,
     "night_breakeven_aov": 588.4,
     "night_breakeven_delivery_fee_per_order": 35.94
+  },
+  "refund_sensitivity": {
+    "method": "numerator includes attributed refund revenue; denominator is delivered orders",
+    "night": {
+      "delivered_orders": 29343,
+      "net_revenue_incl_refunds": 3253201.95,
+      "net_revenue_excl_refunds": 3336581.57,
+      "contribution_margin_incl_refunds": -714893.05,
+      "contribution_margin_excl_refunds": -631513.43,
+      "cm_per_order_incl_refunds": -24.36,
+      "cm_per_order_excl_refunds": -21.52,
+      "per_order_delta": 2.84
+    },
+    "day": {
+      "delivered_orders": 144383,
+      "net_revenue_incl_refunds": 19736432.55,
+      "net_revenue_excl_refunds": 20067264.76,
+      "contribution_margin_incl_refunds": 13699481.55,
+      "contribution_margin_excl_refunds": 14030313.76,
+      "cm_per_order_incl_refunds": 94.88,
+      "cm_per_order_excl_refunds": 97.17,
+      "per_order_delta": 2.29
+    },
+    "by_city_night": [
+      {
+        "city": "Hyderabad",
+        "night_delivered_orders": 5061,
+        "net_revenue_incl_refunds": 567464.58,
+        "net_revenue_excl_refunds": 580268.83,
+        "cm_per_order_incl_refunds": -54.67,
+        "cm_per_order_excl_refunds": -52.14,
+        "per_order_delta": 2.53,
+        "rank_incl_refunds": 1,
+        "rank_excl_refunds": 1
+      },
+      {
+        "city": "Gurugram",
+        "night_delivered_orders": 5239,
+        "net_revenue_incl_refunds": 575513.1,
+        "net_revenue_excl_refunds": 590355.05,
+        "cm_per_order_incl_refunds": -53.49,
+        "cm_per_order_excl_refunds": -50.65,
+        "per_order_delta": 2.83,
+        "rank_incl_refunds": 2,
+        "rank_excl_refunds": 2
+      },
+      {
+        "city": "Mumbai",
+        "night_delivered_orders": 8973,
+        "net_revenue_incl_refunds": 987727.13,
+        "net_revenue_excl_refunds": 1014023.42,
+        "cm_per_order_incl_refunds": -12.34,
+        "cm_per_order_excl_refunds": -9.41,
+        "per_order_delta": 2.93,
+        "rank_incl_refunds": 3,
+        "rank_excl_refunds": 3
+      },
+      {
+        "city": "Bengaluru",
+        "night_delivered_orders": 10070,
+        "net_revenue_incl_refunds": 1122497.14,
+        "net_revenue_excl_refunds": 1151934.28,
+        "cm_per_order_incl_refunds": -4.69,
+        "cm_per_order_excl_refunds": -1.77,
+        "per_order_delta": 2.92,
+        "rank_incl_refunds": 4,
+        "rank_excl_refunds": 4
+      }
+    ],
+    "worst_city_incl_refunds": "Hyderabad",
+    "worst_city_excl_refunds": "Hyderabad",
+    "headline_decision_unchanged": true
+  },
+  "data_coverage": {
+    "rows_by_hour_clean_delivered": {
+      "0": 12281,
+      "1": 8796,
+      "2": 5303,
+      "3": 2963,
+      "4": 0,
+      "5": 0,
+      "6": 2872,
+      "7": 5793,
+      "8": 8551,
+      "9": 11834,
+      "10": 14520,
+      "11": 17355,
+      "12": 17441,
+      "13": 14421,
+      "14": 14500,
+      "15": 14396,
+      "16": 17703,
+      "17": 20414,
+      "18": 23077,
+      "19": 26211,
+      "20": 26092,
+      "21": 23285,
+      "22": 17650,
+      "23": 11523
+    },
+    "hours_present": [
+      0,
+      1,
+      2,
+      3,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "hours_missing": [
+      4,
+      5
+    ],
+    "note": "No delivered orders exist in the source data at 04:00-05:59 IST across all 16 weeks (raw rows there are only refund postings re-attributed to parent time in cleaning); 04-06 is a coverage gap, not a zero-demand band.",
+    "raw_refund_postings_at_missing_hours": 913
   },
   "sql_cross_check_pass": true
 }

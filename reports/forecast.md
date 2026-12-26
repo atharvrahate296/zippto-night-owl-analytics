@@ -73,13 +73,17 @@ Backtest empirical coverage of the intervals: 80% PI covers **80.0%** of held-ou
 | Gurugram | LightGBM | 2,584 | [2,137, 3,030] | [1,696, 3,472] | 2,567 | +0.65% | 619 |
 | Hyderabad | MA14 | 2,416 | [1,969, 2,863] | [1,528, 3,304] | 2,451 | -1.42% | 585 |
 
-## 8. Weekly forecast — Total (sum of city forecasts) and by city
+_Coherence note: the aggregate `Total` series is modelled independently (selected model: MA14); the bottom-up sum of the four city forecasts is 14,349.49 orders, a gap of -139.49 orders (-0.98% of Total) versus the aggregate 14,210.00. Each series picks its own lowest-WAPE model, so `Total` is not arithmetically constrained to equal the city sum._
 
-| week | week start | Bengaluru | Mumbai | Gurugram | Hyderabad | Total | Total 80% PI | Total 95% PI |
-| :---: | :--- | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
-| 17 | 2026-11-23 | 1,223 | 1,135 | 648 | 604 | **3,552** | [3,449, 3,656] | [3,339, 3,766] |
-| 18 | 2026-11-30 | 1,223 | 1,113 | 644 | 604 | **3,552** | [3,454, 3,651] | [3,342, 3,763] |
-| 19 | 2026-12-07 | 1,224 | 1,102 | 646 | 604 | **3,552** | [3,430, 3,675] | [3,318, 3,787] |
-| 20 | 2026-12-14 | 1,224 | 1,105 | 646 | 604 | **3,552** | [3,430, 3,675] | [3,323, 3,782] |
+## 8. Weekly forecast — independent aggregate `Total` model and city models (not constrained to sum)
+
+| week | week start | Bengaluru | Mumbai | Gurugram | Hyderabad | Total | city-sum | gap | Total 80% PI | Total 95% PI |
+| :---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| 17 | 2026-11-23 | 1,223 | 1,135 | 648 | 604 | **3,552** | 3,609.7 | -57.2 | [3,449, 3,656] | [3,339, 3,766] |
+| 18 | 2026-11-30 | 1,223 | 1,113 | 644 | 604 | **3,552** | 3,584.6 | -32.1 | [3,454, 3,651] | [3,342, 3,763] |
+| 19 | 2026-12-07 | 1,224 | 1,102 | 646 | 604 | **3,552** | 3,575.9 | -23.4 | [3,430, 3,675] | [3,318, 3,787] |
+| 20 | 2026-12-14 | 1,224 | 1,105 | 646 | 604 | **3,552** | 3,579.2 | -26.7 | [3,430, 3,675] | [3,323, 3,782] |
+
+**Weekly coherence check:** week 17 Total 3,552.5 vs city sum 3,609.7 (gap -57.2); week 18 Total 3,552.5 vs city sum 3,584.6 (gap -32.1); week 19 Total 3,552.5 vs city sum 3,575.9 (gap -23.4); week 20 Total 3,552.5 vs city sum 3,579.2 (gap -26.7).
 
 _Reading: night demand is a stable, low-seasonality series (day-of-week effects are weak), so simple baselines are hard to beat. The ML/Ridge model adds value only where the recent level is shifting; the production model per series is the lowest-WAPE model from the backtest. Intervals are conformal, so coverage is guaranteed out-of-sample on exchangeable days, and we verify it empirically above._

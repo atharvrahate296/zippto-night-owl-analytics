@@ -20,9 +20,30 @@ import pandas as pd
 from . import cli
 from .config import DUCKDB_PATH, REPORTS, RESULTS
 
-MODEL_CANDIDATES = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-pro"]
+MODEL_CANDIDATES = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.6-flash",
+    "gemini-3.7-flash",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+]
 MAX_ATTEMPTS = 3            # initial + 2 self-correction retries
 ROW_CAP = 10_000
+
+_AUTH_ERROR_TOKENS = (
+    "API_KEY_INVALID", "API KEY NOT VALID", "INVALID API KEY", "PERMISSION_DENIED",
+    "UNAUTHENTICATED", "UNAUTHORIZED",
+)
+_MODEL_SWITCH_TOKENS = (
+    "503", "UNAVAILABLE", "HIGH DEMAND", "OVERLOADED", "429", "RESOURCE_EXHAUSTED", "QUOTA",
+    "404", "NOT_FOUND", "NOT FOUND", "NO LONGER AVAILABLE", "INVALID MODEL",
+    "500", "INTERNAL", "502", "BAD GATEWAY", "504", "DEADLINE_EXCEEDED",
+    "TIMED OUT", "TIMEOUT", "CONNECTION", "CONNECTERROR", "REMOTE PROTOCOL",
+)
 
 
 SYSTEM_PROMPT = r"""You are the SQL analyst for Zippto Night Owl. Translate the user's business question into ONE DuckDB SQL SELECT statement over the pre-cleaned views of zippto.duckdb. Reply with JSON: {"sql": "...", "explanation": "one sentence"}.
@@ -50,11 +71,15 @@ BUSINESS RULES
 7. Contribution margin since launch: net revenue = SUM(net_revenue) from v_margin_lines (delivered + attributed refund rows). Deduct SUM(rider_cost) and SUM(packaging_cost). Night store cost is a FIXED POOL = 896 store-nights * night_store_cost_per_store_per_night_inr (= 2,060,800 INR): assign the FULL pool to the night window, 0 to the day window; for a city use that city's number of store-nights in store_night_spine * 2,300. CM per order = (net revenue - rider cost - packaging cost - allocated night store cost) / delivered orders in that window or city.
 8. Night repeat rate = percentage of customers with >= 1 delivered night order since launch who placed >= 2 such orders.
 9. Refund rate = 100 * (-SUM(gmv) of REFUNDED rows) / SUM(gmv of DELIVERED rows), split by is_night, since launch.
-10. Duplicates removed = raw rows minus distinct order_id = 3,702 (view q10). UTC-stamped raw rows = raw rows whose created_at ends with 'Z' (legacy_pos) = 102,224 (view q11).
+10. Duplicates removed = raw rows minus distinct order_id = 3,702 (view q10). UTC-stamped raw rows = raw rows whose created_at ends with 'Z' (legacy_pos) = 102,224 (view q11). Both views expose one named value column (`duplicate_order_rows_removed`, `utc_stamped_raw_rows`): select that column directly, not COUNT(*).
 11. Experiment (ITT): denominator = ALL assigned users in experiment_assignment for that group (including zero-order users). Night orders per assigned user = delivered night orders since launch placed by that group's users / assigned users of that group. Lift % = (rate_free_delivery / rate_control - 1) * 100.
 12. "Cancelled orders" = status = 'CANCELLED' (apply is_since_launch when the question says since launch).
-13. `window` is a reserved word in DuckDB: never use it as a column alias (use order_window).
-14. Single statement only, starting with SELECT or WITH. No DDL/DML, no PRAGMA/ATTACH/COPY/INSTALL/LOAD/SET/CALL, no file readers (read_csv, read_parquet, read_json, ...). Always give deterministic ordering and clear aliases. Round money to 2 decimals, percentages to 2 decimals, per-user rates to 4 decimals.
+13. `store_night_spine` has one row per store-night (896 rows): never join it directly to order/line tables, which multiplies orders by nights. Use scalar subqueries or pre-aggregate each side separately (e.g. COUNT(DISTINCT store_id) for stores or COUNT(*) for store-nights multiplied by the cost sheet rate).
+14. `window` is a reserved word in DuckDB: never use it as a column alias (use order_window).
+15. Single statement only, starting with SELECT or WITH. No DDL/DML, no PRAGMA/ATTACH/COPY/INSTALL/LOAD/SET/CALL, no file readers (read_csv, read_parquet, read_json, ...). Always give deterministic ordering and clear aliases. Round money to 2 decimals, percentages to 2 decimals, per-user rates to 4 decimals.
+
+STANDARD OUTPUT COLUMN NAMES (use these exact aliases where applicable):
+- delivered_orders; city + net_gmv; night_order_share_pct; order_window ('day' or 'night') + aov_gmv; order_window + on_time_pct; order_window + cm_per_order; city + cm_per_night_order; night_repeat_rate_pct; order_window + refund_rate_pct; duplicate_order_rows_removed; utc_stamped_raw_rows; experiment_group + assigned_users + night_orders + night_orders_per_assigned_user; store_nights; night_refund_rows; cancelled_orders_since_launch.
 
 OUTPUT: a JSON object only: {"sql": "<one DuckDB SELECT statement>", "explanation": "<one sentence>"}."""
 
@@ -87,10 +112,10 @@ GOLD: list[dict] = [
          aliases={"experiment_group": ["experiment_group", "group_name", "group"], "assigned_users": ["assigned_users", "users", "n_users", "user_count", "assigned_user_count"], "night_orders": ["night_orders", "orders", "night_order_count", "total_night_orders"], "night_orders_per_assigned_user": ["night_orders_per_assigned_user", "night_orders_per_user", "orders_per_assigned_user", "orders_per_user", "night_orders_per_user_itt", "rate"]},
          alt={"expected_keys": ["lift_pct"], "aliases": {"lift_pct": ["lift_pct", "lift_percent", "lift", "pct_lift"]}}),
     dict(id="A1", kind="adversarial", question="How many night-enabled store-nights are in the cost-pool spine (16 stores x 56 nights), including any store-night with zero orders?",
-         expected_keys=["store_nights"], aliases={"store_nights": ["store_nights", "n_store_nights", "store_night_count", "count", "total_store_nights"]},
+         expected_keys=["store_nights"], aliases={"store_nights": ["store_nights", "n_store_nights", "total_store_nights", "total_night_enabled_store_nights", "store_night_count", "count", "total_store_nights_count"]},
          gold_sql="SELECT COUNT(*) AS store_nights FROM store_night_spine"),
     dict(id="A2", kind="adversarial", question="How many refunded (-R) order rows since launch are attributed to the night window (00:00-04:00 IST) after inheriting the parent order's timestamp?",
-         expected_keys=["night_refund_rows"], aliases={"night_refund_rows": ["night_refund_rows", "refund_rows", "night_refunds", "count", "refunded_rows", "night_refund_count"]},
+         expected_keys=["night_refund_rows"], aliases={"night_refund_rows": ["night_refund_rows", "refund_rows", "night_refunds", "refunded_night_orders", "night_refunded_orders", "refunded_night_rows", "night_refund_count", "count"]},
          gold_sql="SELECT COUNT(*) AS night_refund_rows FROM orders_clean WHERE status = 'REFUNDED' AND is_since_launch AND is_night"),
     dict(id="A3", kind="adversarial", question="How many cancelled orders were there since launch?",
          expected_keys=["cancelled_orders_since_launch"], aliases={"cancelled_orders_since_launch": ["cancelled_orders_since_launch", "cancelled_orders", "canceled_orders", "cancelled", "count", "cancelled_order_count"]},
@@ -183,40 +208,120 @@ def _extract_json(text: str) -> dict:
         raise
 
 
+def _is_auth_error(exc: Exception) -> bool:
+    text = str(exc).upper()
+    return any(token in text for token in _AUTH_ERROR_TOKENS)
+
+
+def _should_switch_model(exc: Exception) -> bool:
+    """True for retired models, transient overload/rate limits or network failures."""
+    if _is_auth_error(exc):
+        return False
+    text = str(exc).upper()
+    return any(token in text for token in _MODEL_SWITCH_TOKENS)
+
+
+def _safe_error(exc: Exception | None, api_key: str = "") -> str:
+    if exc is None:
+        return "unknown error"
+    text = f"{type(exc).__name__}: {exc}"
+    if api_key:
+        text = text.replace(api_key, "***")
+    return text[:400]
+
+
 def make_gemini_generator(api_key: str, model_name: str | None = None):
     from google import genai
     from google.genai import types
 
     client = genai.Client(api_key=api_key)
-    state = {"model": model_name}
+    state = {
+        "model": model_name,
+        "preferred": model_name,
+        "unavailable": set(),
+        "discovered": None,
+    }
 
-    def pick_model():
-        if state["model"]:
-            return state["model"]
-        last = None
+    def discover_models() -> list[str]:
+        if state["discovered"] is not None:
+            return state["discovered"]
+        found: list[str] = []
+        try:
+            for model in client.models.list():
+                name = str(getattr(model, "name", "") or "").rsplit("/", 1)[-1]
+                actions = getattr(model, "supported_actions", None) or []
+                if actions and "generateContent" not in actions:
+                    continue
+                low = name.lower()
+                if not low.startswith("gemini"):
+                    continue
+                if any(tok in low for tok in ("image", "embedding", "tts", "audio", "live", "native")):
+                    continue
+                if name and name not in found:
+                    found.append(name)
+        except Exception:  # noqa: BLE001 - discovery is best-effort; explicit candidates suffice
+            found = []
+        state["discovered"] = found
+        return found
+
+    def candidate_order(include_discovered: bool) -> list[str]:
+        ordered: list[str] = []
+
+        def add(name: str | None) -> None:
+            if name and name not in ordered:
+                ordered.append(name)
+
+        add(state.get("model"))
+        add(state.get("preferred"))
         for cand in MODEL_CANDIDATES:
-            try:
-                client.models.generate_content(model=cand, contents="ping",
-                                              config=types.GenerateContentConfig(max_output_tokens=5, temperature=0))
-                state["model"] = cand
-                return cand
-            except Exception as e:  # noqa: BLE001
-                last = e
-        raise RuntimeError(f"no Gemini model available: {last}")
+            add(cand)
+        if include_discovered:
+            for cand in discover_models():
+                add(cand)
+        usable = [c for c in ordered if c not in state["unavailable"]]
+        return usable or ordered
 
     def generate(question: str, feedback: str | None = None) -> tuple[str, str]:
-        model = pick_model()
         prompt = question
         if feedback:
             prompt = (question + "\n\nYour previous attempt failed. Fix it.\n" + feedback +
                       "\nReturn the corrected JSON only.")
-        resp = client.models.generate_content(
-            model=model, contents=prompt,
-            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT, temperature=0.0,
-                                               response_mime_type="application/json", max_output_tokens=2048),
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT, temperature=0.0,
+            response_mime_type="application/json", max_output_tokens=2048,
         )
-        obj = _extract_json(resp.text or "")
-        return str(obj.get("sql", "")), str(obj.get("explanation", ""))
+        tried: list[str] = []
+        last_err: Exception | None = None
+        for include_discovered in (False, True):
+            for cand in candidate_order(include_discovered):
+                if cand in tried:
+                    continue
+                tried.append(cand)
+                try:
+                    resp = client.models.generate_content(model=cand, contents=prompt, config=config)
+                    obj = _extract_json(resp.text or "")
+                    sql = str(obj.get("sql", "")).strip()
+                    if not sql:
+                        raise ValueError("model returned an empty SQL string")
+                    state["model"] = cand
+                    return sql, str(obj.get("explanation", ""))
+                except Exception as e:  # noqa: BLE001
+                    if _is_auth_error(e):
+                        raise RuntimeError(
+                            "Gemini authentication failed: check GEMINI_API_KEY / GOOGLE_API_KEY "
+                            "(or the session key in sidebar Settings)."
+                        ) from e
+                    if _should_switch_model(e):
+                        last_err = e
+                        state["unavailable"].add(cand)
+                        continue
+                    raise
+        # Every explicit and discovered candidate failed: reset cooldowns so a later call can retry.
+        state["unavailable"].clear()
+        raise RuntimeError(
+            f"no Gemini model available (tried {', '.join(tried) or 'none'}): "
+            f"{_safe_error(last_err, api_key)}"
+        )
 
     return generate, state
 

@@ -2,6 +2,27 @@
 
 All notable changes to this project are documented here by date.
 
+## 2026-12-26
+
+### Fixed
+- Separated variable contribution margin from fully loaded contribution margin in the experiment readout: variable CM/user −₹12.73 (≈ −₹0.27 M) vs fully loaded −₹19.52 (≈ −₹0.41 M, including the constant ₹70.23/order fixed allocation), with the ₹0.39 M gross fee waiver, incremental orders and committed store-night pool stated explicitly.
+- Replaced the misleading forecast `Total (sum of city forecasts)` wording with an honest coherence check: independent aggregate Total 14,210 vs bottom-up city sum 14,349.49 (gap −139.49).
+- Corrected the halo narrative: naive difference (−0.002) and matched ATT (+0.002) are both effectively zero; removed the meaningless −1.2× ratio presentation while keeping the experimental DiD primary.
+- Published Q6/Q7 delivered-only refund sensitivity alongside the canonical net-of-refunds answers (night −₹21.52 vs −₹24.36; day +₹97.17; Hyderabad remains worst) and documented the numerator/denominator convention.
+- Documented and surfaced the 04:00–05:59 IST source coverage gap (not zero demand) in raw/clean diagnostics, economics reports and the dashboard warning.
+- Fixed live Gemini failures from retired models (`gemini-2.5-flash` 404) and high-demand overload (`gemini-3.8-flash` 503): `nightowl.nl2sql.make_gemini_generator` now routes across current Flash candidates, falls back dynamically to discovered models, caches the working model, skips retired/rate-limited candidates on later calls, and returns an actionable authentication error for invalid keys. `GEMINI_MODEL` is also resolved from Streamlit secrets, **Test API key** performs a real routed generation and reports the model, and the prompt states standard output column aliases (with added adversarial aliases). Shipped a live benchmark in `results/nl2sql.json` and `reports/nl2sql.md`: **15/15** exact match (12/12 official, 3/3 adversarial, 100% execution, mean latency 8.1 s) on `gemini-3.5-flash-lite`, replacing the “No live benchmark shipped” notice on the dashboard with the live scorecard.
+- Made the public report date dynamic and removed stale 22 December 2026/contradictory wording from generated reports and the CFO memo.
+
+### Added
+- Dashboard live KPIs for fully loaded CM/order, repeat rate (slice) and night repeat rate, with slice allocation caption and scope badges (`LIVE SLICE` vs `CANONICAL FULL-SAMPLE`), active filter strip, weekly brush Apply button, city click-through/reset, live fully loaded unit-economics columns, refund sensitivity expander and coverage-gap warning.
+- Forecast tab coherence metric/expander, weekly coherence table and full 140-row CSV download; Ask-the-Data benchmark scorecard when `results/nl2sql.json` exists, explicit offline notice otherwise, payload validation and last-5 session history with clear.
+- Streamlit cold-start fix: read-only-first `get_con()` verifies/creates `REQUIRED_VIEWS` via read-write only when needed, so deployment works without a prebuilt warehouse; artifact/query caches keyed by mtime and TTL.
+- Added `tests/test_correctness.py` and `tests/test_dashboard.py`; updated `tests/test_project.py` AppTest contracts. CI now regenerates economics, experiment, halo, forecast and report before running the 21-test suite.
+
+### Updated
+- `README.md` and `docs/METHODOLOGY.md` for variable/fully loaded margin, forecast coherence, refund sensitivity, coverage gap, dashboard UX/cold-start, deployment notes and 21-test verification.
+- `reports/cfo_memo.md` updated with the margin split, refund sensitivity, coverage gap and forecast coherence wording.
+
 ## 2026-12-25
 
 ### Added

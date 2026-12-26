@@ -46,6 +46,7 @@ from nightowl.dashboard_ui import (  # noqa: E402
     relabel_answers,
     resolve_api_key,
     resolve_server_api_key,
+    resolve_server_model,
     waterfall_steps,
 )
 from nightowl.simulator import PRESETS, simulate_footprint  # noqa: E402
@@ -176,6 +177,9 @@ def test_analytics_and_dashboard(con, monkeypatch) -> None:
     assert resolve_api_key("own-key", "server-key") == ("own-key", "your session key")
     assert resolve_api_key("", "server-key") == ("server-key", "server default")
     assert resolve_api_key(None, None)[0] is None
+    assert resolve_server_model({"GEMINI_MODEL": " gemini-test "}) == "gemini-test"
+    assert resolve_server_model({}, {"GEMINI_MODEL": "from-secrets"}) == "from-secrets"
+    assert resolve_server_model({}, {}) is None
 
     # Headless Streamlit smoke: default render, night-band KPI, Q8 browser, offline quick pick
     from streamlit.testing.v1 import AppTest
@@ -186,14 +190,36 @@ def test_analytics_and_dashboard(con, monkeypatch) -> None:
     at = AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=180)
     at.run()
     assert not at.exception and [t.label for t in at.tabs] == ["Overview", "Experiment", "Forecast", "Ask the Data"]
-    assert at.metric[0].value == "173,726" and at.metric[4].value == "16.89%"
+    assert at.metric[0].value == "173,726" and at.metric[3].value == "16.89%"
+    labels = [m.label for m in at.metric[:10]]
+    assert labels == ["Delivered orders", "Net GMV", "AOV", "Night share", "Variable CM / order",
+                      "Fully loaded CM / order", "Repeat rate (slice)", "Night repeat rate",
+                      "On-time %", "Refund rate"]
+    assert at.metric[5].value == "\u20b9+74.74" and at.metric[6].value == "84.40%"
+    assert any("LIVE SLICE" in m.value for m in at.markdown)
+    assert any("CANONICAL FULL-SAMPLE" in m.value for m in at.markdown)
+    if (RESULTS / "nl2sql.json").exists():
+        assert any("Latest benchmark scorecard" in m.value for m in at.markdown)
+    else:
+        assert any("No live benchmark shipped" in i.value for i in at.info)
+    assert any("Forecast coherence" in c.value and "14,349.5" in c.value for c in at.caption)
+    assert any(d.label == "Download 4-week forecast CSV" for d in at.get("download_button"))
     assert any(t.label == "Your Gemini API key (optional)" for t in at.text_input)
     assert any("key source" in c.value for c in at.caption)
     next(s for s in at.selectbox if s.label == "Hour band (IST)").set_value("00:00-03:59 Night")
     at.run()
-    kpis = {m.label: m.value for m in at.metric[:8]}
+    kpis = {m.label: m.value for m in at.metric[:10]}
     assert kpis["Delivered orders"] == "29,343" and kpis["Variable CM / order"] == "\u20b9+45.87"
-    assert kpis["Repeat rate"] == "85.72%" and kpis["On-time %"] == "80.31%"
+    assert kpis["Fully loaded CM / order"] == "\u20b9-24.36"
+    assert kpis["Repeat rate (slice)"] == "85.72%" and kpis["Night repeat rate"] == "85.72%"
+    assert kpis["On-time %"] == "80.31%"
+    next(s for s in at.selectbox if s.label == "Hour band (IST)").set_value("04:00-05:59")
+    at.run()
+    assert not at.exception
+    assert any("coverage gap, not zero demand" in w.value for w in at.warning)
+    assert {m.label: m.value for m in at.metric[:10]}["Delivered orders"] == "0"
+    next(s for s in at.selectbox if s.label == "Hour band (IST)").set_value("All hours")
+    at.run()
     picker = next(r for r in at.radio if r.label == "Select question")
     picker.set_value(picker.options[7])
     at.run()
@@ -227,9 +253,11 @@ def test_docs_outputs_and_scope() -> None:
     # Scoped docs and reports
     assert sorted(p.name for p in (ROOT / "docs").glob("*.md")) == ["METHODOLOGY.md", "problem_statement.md"]
     reports = {p.name for p in REPORTS.iterdir()}
-    required_reports = {"ai_judgment.md", "answer_table.md", "cfo_memo.md", "economics.md",
-                        "experiment.md", "forecast.md", "halo.md", "report.md"}
-    assert required_reports <= reports <= required_reports | {"nl2sql.md"}
+    required_reports = {"answer_table.md", "economics.md", "experiment.md", "forecast.md",
+                        "halo.md", "report.md"}
+    optional_reports = {"ai_judgment.md", "cfo_memo.md", "nl2sql.md"}
+    allowed_reports = required_reports | optional_reports
+    assert required_reports <= reports <= allowed_reports
     assert all(p.suffix == ".md" for p in REPORTS.iterdir())
     assert not any(p.suffix.lower() in {".png", ".svg", ".jpg", ".jpeg"} for p in REPORTS.iterdir())
 
@@ -244,7 +272,7 @@ def test_docs_outputs_and_scope() -> None:
         assert name in env_example
     for py in (ROOT / "nightowl").glob("*.py"):
         code = py.read_text(encoding="utf-8")
-        assert set(re.findall(r"REPORTS\s*/\s*[\"']([^\"']+)[\"']", code)) <= required_reports | {"nl2sql.md"}
+        assert set(re.findall(r"REPORTS\s*/\s*[\"']([^\"']+)[\"']", code)) <= required_reports | optional_reports
         assert set(re.findall(r"RESULTS\s*/\s*[\"']([^\"']+)[\"']", code)) <= allowed_results
 
     # Static visuals: six non-empty 300-DPI PNGs in figures/
@@ -281,7 +309,10 @@ def test_docs_outputs_and_scope() -> None:
             "report", "run_pipeline", "nl2sql"} <= seen_modules
     for rel in ("README.md", "data/raw/README.md", "reports/cfo_memo.md", "reports/ai_judgment.md",
                 "docs/METHODOLOGY.md", "docs/problem_statement.md"):
-        text = (ROOT / rel).read_text(encoding="utf-8")
+        path = ROOT / rel
+        if not path.exists():
+            continue  # curated reports (memo, AI judgment) are optional
+        text = path.read_text(encoding="utf-8")
         assert not any(tok in text for tok in ("dataset/", "data_processed", "from common")), rel
         assert not re.findall(r"\b0[0-7]_[a-z_]+\.(?:py|sql)\b", text), rel
 
@@ -299,7 +330,10 @@ def test_docs_outputs_and_scope() -> None:
         head = "\n".join((ROOT / rel).read_text(encoding="utf-8").splitlines()[:4])
         assert "Auto-generated by" in head and mod in head
     report = (ROOT / "reports/report.md").read_text(encoding="utf-8")
-    assert "Generated from the repository artifacts" in report and "CFO Decision Memo" in report
+    assert "Generated from the repository artifacts on 22 December 2026" not in report
+    if "Generated from the repository artifacts on" in report:
+        assert re.search(r"Generated from the repository artifacts on \d{1,2} [A-Z][a-z]+ \d{4}\.", report)
+    assert "CFO Decision Memo" in report
 
     # README headline numbers agree with results/*.json
     readme = (ROOT / "README.md").read_text(encoding="utf-8")

@@ -30,7 +30,22 @@ jobs:
       - name: Q1–Q12 + parity gate
         run: uv run python -m nightowl.questions
 
-      - name: Tests (three categorized priority checks)
+      - name: Unit economics + refund sensitivity
+        run: uv run python -m nightowl.economics
+
+      - name: Causal experiment readout
+        run: uv run python -m nightowl.experiment
+
+      - name: Daytime halo analysis
+        run: uv run python -m nightowl.halo
+
+      - name: 4-week forecast + coherence check
+        run: uv run python -m nightowl.forecast
+
+      - name: Assemble public report
+        run: uv run python -m nightowl.report
+
+      - name: Tests (correctness, dashboard, scope & parity contracts)
         run: uv run pytest -q
 
       - name: Render static charts into figures/

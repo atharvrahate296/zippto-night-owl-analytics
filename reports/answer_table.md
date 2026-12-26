@@ -148,6 +148,8 @@ FROM m
 ORDER BY order_window
 ```
 
+_Refund treatment (Q6/Q7): the margin numerator includes attributed refund revenue (negative, inheriting the parent order's time); the denominator is delivered orders only. A delivered-only sensitivity is in [`reports/economics.md`](economics.md) §E._
+
 ## Q7. Which city has the most negative contribution margin per night order?
 
 **Answer:** **Hyderabad** (₹-54.67 per night order)

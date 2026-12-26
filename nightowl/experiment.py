@@ -148,7 +148,10 @@ def main() -> None:
                         "rc": g["rider_cost_per_order"].sum()})
     uu = users[["customer_id", "experiment_group", "is_treat"]].merge(agg, on="customer_id", how="left").fillna(0.0)
     uu["pc"] = uu["n"] * pk
-    uu["cm_user"] = uu["nr"] - uu["rc"] - uu["pc"] - pool * uu["n"] / total_orders
+    uu["store_alloc_user"] = pool * uu["n"] / total_orders
+    uu["var_cm_user"] = uu["nr"] - uu["rc"] - uu["pc"]
+    uu["cm_user"] = uu["var_cm_user"] - uu["store_alloc_user"]
+    assert np.allclose(uu["cm_user"], uu["nr"] - uu["rc"] - uu["pc"] - pool * uu["n"] / total_orders)
 
     uu["conv"] = (uu["n"] > 0).astype(int)
     gt, gc = uu[uu["is_treat"] == 1], uu[uu["is_treat"] == 0]
@@ -184,10 +187,14 @@ def main() -> None:
     cmu = {"treat_mean": float(gt["cm_user"].mean()), "control_mean": float(gc["cm_user"].mean()),
            "welch": welch(gt["cm_user"], gc["cm_user"])}
     cmu["diff"] = cmu["treat_mean"] - cmu["control_mean"]
+    vcmu = {"treat_mean": float(gt["var_cm_user"].mean()), "control_mean": float(gc["var_cm_user"].mean()),
+            "welch": welch(gt["var_cm_user"], gc["var_cm_user"])}
+    vcmu["diff"] = vcmu["treat_mean"] - vcmu["control_mean"]
 
     rng = np.random.default_rng(SEED)
-    arr = {k: (gt[k].to_numpy(float), gc[k].to_numpy(float)) for k in ("n", "g", "nr", "rc", "pc", "conv", "cm_user")}
-    boot = {k: np.empty((B, 2)) for k in ("freq", "conv", "aov", "cm_order", "cm_user")}
+    arr = {k: (gt[k].to_numpy(float), gc[k].to_numpy(float))
+           for k in ("n", "g", "nr", "rc", "pc", "conv", "cm_user", "var_cm_user")}
+    boot = {k: np.empty((B, 2)) for k in ("freq", "conv", "aov", "cm_order", "cm_user", "var_cm_user")}
     with cli.spinner("Bootstrapping ITT effects (10,000 user-level resamples)..."):
         for s in range(0, B, CHUNK):
             e = min(s + CHUNK, B)
@@ -200,6 +207,7 @@ def main() -> None:
                 boot["aov"][s:e, j] = (w @ arr["g"][j]) / n_
                 boot["cm_order"][s:e, j] = ((w @ arr["nr"][j] - w @ arr["rc"][j] - w @ arr["pc"][j]) / n_) - store_alloc_per_order
                 boot["cm_user"][s:e, j] = (w @ arr["cm_user"][j]) / w.sum(axis=1)
+                boot["var_cm_user"][s:e, j] = (w @ arr["var_cm_user"][j]) / w.sum(axis=1)
 
     def ci(a, b):
         d = a - b
@@ -222,12 +230,28 @@ def main() -> None:
     cmu["diff_ci95_bootstrap"] = ci(boot["cm_user"][:, 0], boot["cm_user"][:, 1])
     cmu["lift_pct"] = 100 * (cmu["treat_mean"] / cmu["control_mean"] - 1)
     cmu["lift_ci95_bootstrap_pct"] = ci_lift(boot["cm_user"][:, 0], boot["cm_user"][:, 1])
+    vcmu["diff_ci95_bootstrap"] = ci(boot["var_cm_user"][:, 0], boot["var_cm_user"][:, 1])
+    vcmu["lift_pct"] = 100 * (vcmu["treat_mean"] / vcmu["control_mean"] - 1)
+    vcmu["lift_ci95_bootstrap_pct"] = ci_lift(boot["var_cm_user"][:, 0], boot["var_cm_user"][:, 1])
 
     for d_ in (freq, aov):
         d_["logratio"] = {"lift_pct": d_["logratio"][0], "ci95_low_pct": d_["logratio"][1],
                           "ci95_high_pct": d_["logratio"][2], "z": d_["logratio"][3]}
+    # Economic impact translation: ITT difference scaled by assigned treated users, plus gross fee waiver.
+    promo_fee_waived = float(oc_["delivery_fee"].mean() * len(ot) - ot["delivery_fee"].sum())
+    incremental_orders = float(freq["treat_mean"] - freq["control_mean"]) * N_t
     out["itt"] = {"conversion": conv, "frequency": freq, "aov": aov,
-                  "contribution_margin_per_order": cmo, "contribution_margin_per_user": cmu}
+                  "contribution_margin_per_order": cmo,
+                  "variable_cm_per_user": vcmu,
+                  "contribution_margin_per_user": cmu,
+                  "variable_cm_loss_treated_users_inr": round(vcmu["diff"] * N_t, 2),
+                  "fully_loaded_cm_loss_treated_users_inr": round(cmu["diff"] * N_t, 2),
+                  "promo_fee_waived_counterfactual_inr": round(promo_fee_waived, 2),
+                  "promo_fee_waived_per_treated_order_inr": round(promo_fee_waived / len(ot), 2),
+                  "treated_orders": int(len(ot)),
+                  "incremental_orders_treat_vs_control": round(incremental_orders, 2),
+                  "fixed_store_pool_inr": float(pool),
+                  "store_alloc_per_order_inr": round(store_alloc_per_order, 4)}
 
     # 3. Subgroups: city and tenure cohort
     uu["city"] = uu["customer_id"].map(cust.set_index("customer_id")["city"])
@@ -395,18 +419,28 @@ def main() -> None:
     md.append(f"| AOV — night orders (INR) | {aov['treat_mean']:.2f} | {aov['control_mean']:.2f} | {aov['treat_mean']-aov['control_mean']:+.2f} | "
               f"[{aov['diff_ci95_bootstrap'][0]:+.2f}, {aov['diff_ci95_bootstrap'][1]:+.2f}] | {aov['lift_pct']:+.2f}% | "
               f"[{aov['lift_ci95_bootstrap_pct'][0]:+.2f}%, {aov['lift_ci95_bootstrap_pct'][1]:+.2f}%] | Welch t={aov['welch']['t']:.2f} (p={aov['welch']['p']:.3f}) |")
-    md.append(f"| Contribution margin per night order (INR) | {cmo['treat_mean']:.2f} | {cmo['control_mean']:.2f} | {cmo['diff']:+.2f} | "
+    md.append(f"| Contribution margin per night order (fully loaded, INR) | {cmo['treat_mean']:.2f} | {cmo['control_mean']:.2f} | {cmo['diff']:+.2f} | "
               f"[{cmo['diff_ci95_bootstrap'][0]:+.2f}, {cmo['diff_ci95_bootstrap'][1]:+.2f}] | — | — | Welch t={cmo['welch']['t']:.2f} (p={cmo['welch']['p']:.3f}) |")
     cmu_lift_txt = "n/m (negative base)" if cmu["control_mean"] < 0 else f"{cmu['lift_pct']:+.2f}%"
     cmu_lift_ci = "—" if cmu["control_mean"] < 0 else f"[{cmu['lift_ci95_bootstrap_pct'][0]:+.2f}%, {cmu['lift_ci95_bootstrap_pct'][1]:+.2f}%]"
-    md.append(f"| Contribution margin per assigned user (INR) | {cmu['treat_mean']:.2f} | {cmu['control_mean']:.2f} | {cmu['diff']:+.2f} | "
+    md.append(f"| Contribution margin per assigned user (fully loaded, INR) | {cmu['treat_mean']:.2f} | {cmu['control_mean']:.2f} | {cmu['diff']:+.2f} | "
               f"[{cmu['diff_ci95_bootstrap'][0]:+.2f}, {cmu['diff_ci95_bootstrap'][1]:+.2f}] | {cmu_lift_txt} | "
               f"{cmu_lift_ci} | Welch t={cmu['welch']['t']:.2f} (p={cmu['welch']['p']:.3f}) |")
+    md.append(f"| Variable contribution margin per assigned user (INR) | {vcmu['treat_mean']:.2f} | {vcmu['control_mean']:.2f} | {vcmu['diff']:+.2f} | "
+              f"[{vcmu['diff_ci95_bootstrap'][0]:+.2f}, {vcmu['diff_ci95_bootstrap'][1]:+.2f}] | — | — | "
+              f"Welch t={vcmu['welch']['t']:.2f} (p={vcmu['welch']['p']:.3f}) |")
     md += ["", f"_CM per order includes the fixed night store-cost pool spread evenly across all {total_orders:,} night orders "
            f"(₹{store_alloc_per_order:.2f}/order); it shifts both arms equally so the difference is unaffected. "
            "CM per order nets off refunds attributed to the parent order. The CM/order gap (−₹24.70) is almost "
            "exactly the delivery fee waived by the promo; AOV is unchanged. CM/user % lift is not meaningful "
            "because the control mean is negative._", "",
+           f"_Economic impact split — the promo waived the ₹{promo_fee_waived / len(ot):.0f} delivery fee on "
+           f"{len(ot):,} treated night orders = **₹{promo_fee_waived:,.0f} gross fee revenue waived** (partly offset by "
+           f"+{incremental_orders:,.0f} incremental night orders). Before the fixed pool, variable CM/user fell "
+           f"₹{abs(vcmu['diff']):.2f}, or **−₹{abs(vcmu['diff'] * N_t) / 1e6:.2f}M** on {N_t:,} treated users. After the "
+           f"constant ₹{store_alloc_per_order:.2f}/order fixed allocation, fully loaded CM/user fell "
+           f"₹{abs(cmu['diff']):.2f}, or **−₹{abs(cmu['diff'] * N_t) / 1e6:.2f}M**. The fixed store-night pool "
+           f"(₹{pool:,.0f} over 896 store-nights) is committed footprint cost, not caused by the promo._", "",
            "## 2b. Robustness — covariate-adjusted ITT and CUPED (frequency, night orders / assigned user)", "",
            "| estimator | treat effect (orders/user) | 95% CI | p | as % of control mean |", "| :--- | ---: | :---: | ---: | ---: |",
            f"| Raw difference in means | {freq['treat_mean']-freq['control_mean']:+.4f} | "
@@ -487,13 +521,16 @@ def main() -> None:
          f"{aov['treat_mean']-aov['control_mean']:+.2f}", f"[{aov['diff_ci95_bootstrap'][0]:+.2f}, {aov['diff_ci95_bootstrap'][1]:+.2f}]",
          f"{aov['lift_pct']:+.2f}%", f"[{aov['lift_ci95_bootstrap_pct'][0]:+.2f}%, {aov['lift_ci95_bootstrap_pct'][1]:+.2f}%]",
          f"Welch t={aov['welch']['t']:.2f} (p={aov['welch']['p']:.3f})"],
-        ["CM per night order (INR)", f"₹{cmo['treat_mean']:,.2f}", f"₹{cmo['control_mean']:,.2f}",
+        [f"CM per night order (fully loaded, INR)", f"₹{cmo['treat_mean']:,.2f}", f"₹{cmo['control_mean']:,.2f}",
          f"{cmo['diff']:+.2f}", f"[{cmo['diff_ci95_bootstrap'][0]:+.2f}, {cmo['diff_ci95_bootstrap'][1]:+.2f}]",
          "—", "—", f"Welch t={cmo['welch']['t']:.2f} (p={cmo['welch']['p']:.3f})"],
-        ["CM per assigned user (INR)", f"₹{cmu['treat_mean']:,.2f}", f"₹{cmu['control_mean']:,.2f}",
+        [f"CM per assigned user (fully loaded, INR)", f"₹{cmu['treat_mean']:,.2f}", f"₹{cmu['control_mean']:,.2f}",
          f"{cmu['diff']:+.2f}", f"[{cmu['diff_ci95_bootstrap'][0]:+.2f}, {cmu['diff_ci95_bootstrap'][1]:+.2f}]",
          "n/m (negative base)" if cmu["control_mean"] < 0 else f"{cmu['lift_pct']:+.2f}%", "—",
          f"Welch t={cmu['welch']['t']:.2f} (p={cmu['welch']['p']:.3f})"],
+        ["Variable CM per assigned user (INR)", f"₹{vcmu['treat_mean']:,.2f}", f"₹{vcmu['control_mean']:,.2f}",
+         f"{vcmu['diff']:+.2f}", f"[{vcmu['diff_ci95_bootstrap'][0]:+.2f}, {vcmu['diff_ci95_bootstrap'][1]:+.2f}]",
+         "—", "—", f"Welch t={vcmu['welch']['t']:.2f} (p={vcmu['welch']['p']:.3f})"],
     ]
     cli.table(
         "2. Primary ITT Effects — Night Window, Weeks 9–16",
@@ -579,7 +616,7 @@ def main() -> None:
         f"Frequency lift {freq['lift_pct']:+.2f}% (p={freq['welch']['p']:.2e}) — robust to A/A adjustment",
         [f"OLS adjusted {adjc['treat_effect_lift_pct']:+.2f}% | CUPED {cup['lift_pct']:+.2f}%",
          f"Conversion {conv['lift_pct']:+.2f}% (p={conv['p']:.2f}) | AOV {aov['lift_pct']:+.2f}% (p={aov['welch']['p']:.2f})",
-         f"CM/order diff ₹{cmo['diff']:+.2f} | CM/assigned user diff ₹{cmu['diff']:+.2f}",
+         f"Variable CM/user diff ₹{vcmu['diff']:+.2f} (pre-fixed pool) | Fully loaded CM/user diff ₹{cmu['diff']:+.2f}",
          f"Novelty: week 9 {weekly[0]['lift_pct']:+.2f}% -> week 16 {weekly[-1]['lift_pct']:+.2f}% (p={weekly[-1]['p']:.2f})",
          "Outputs: results/experiment.json, reports/experiment.md"],
         ok=bool(freq["welch"]["p"] < 0.05),

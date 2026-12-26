@@ -47,6 +47,64 @@ def _filter_sql(
     return where, params, join
 
 
+def _slice_has_night(part: str | None, band: str | None) -> bool:
+    """Whether the active hour filter includes the 00:00-03:59 night window."""
+    if band is not None:
+        if band not in HOUR_BAND_BOUNDS:
+            raise ValueError(f"unknown hour band: {band}")
+        return band == "00-04"
+    return part != "day"
+
+
+def unit_economics_scope(
+    con,
+    city: str = "All",
+    weeks: tuple[int, int] = (9, 16),
+    part: str | None = None,
+    band: str | None = None,
+) -> dict[str, Any]:
+    """Canonical fixed-pool scope and its allocation denominator for a filter slice.
+
+    Fixed pool = scope night-enabled stores x scope nights x nightly store cost,
+    applied only when the active band includes night orders (band is None with
+    part night/all, or band == "00-04"). Day-only bands carry zero fixed pool.
+    The per-order allocation denominator always ignores the experiment-group
+    filter so arm-filtered views do not load the whole pool onto one arm.
+    """
+    stores = int(con.execute(
+        "SELECT COUNT(*) FROM stores WHERE night_enabled AND (? = 'All' OR city = ?)",
+        [city, city],
+    ).fetchone()[0] or 0)
+    nights = max(0, (int(weeks[1]) - int(weeks[0]) + 1) * 7)
+    nsc = float(con.execute(
+        "SELECT night_store_cost_per_store_per_night_inr FROM cost_sheet LIMIT 1"
+    ).fetchone()[0])
+    includes_night = _slice_has_night(part, band)
+    pool = float(stores) * nights * nsc if includes_night else 0.0
+
+    where, params, _join = _filter_sql(city, part, "All", band)
+    where = [
+        "o.status = 'DELIVERED'",
+        "o.is_since_launch",
+        "o.week_num BETWEEN ? AND ?",
+        *where,
+    ]
+    params = [int(weeks[0]), int(weeks[1]), *params]
+    denom = int(con.execute(
+        f"SELECT COUNT(*) FROM orders_clean o WHERE {' AND '.join(where)}",
+        params,
+    ).fetchone()[0] or 0)
+    return {
+        "stores": stores,
+        "nights": nights,
+        "night_store_cost_per_store_per_night_inr": nsc,
+        "includes_night": includes_night,
+        "fixed_pool_scope": pool,
+        "alloc_denominator_orders": denom,
+        "fixed_cost_per_order": (pool / denom) if denom else 0.0,
+    }
+
+
 def filtered_unit_economics(
     con,
     city: str = "All",
@@ -55,7 +113,12 @@ def filtered_unit_economics(
     group: str = "All",
     band: str | None = None,
 ) -> pd.DataFrame:
-    """Live variable-margin economics for the active sidebar filters (DuckDB)."""
+    """Live variable- and fully-loaded-margin economics for the active filters.
+
+    Variable CM = net revenue - rider - packaging. Fully loaded CM additionally
+    subtracts the slice's allocated fixed night-store pool, spread over delivered
+    orders using the all-arms scope denominator from ``unit_economics_scope``.
+    """
     where, params, join = _filter_sql(city, part, group, band)
     where = [
         "o.status IN ('DELIVERED', 'REFUNDED')",
@@ -81,11 +144,22 @@ def filtered_unit_economics(
         GROUP BY 1
         ORDER BY 1
     """, params).df()
+    scope = unit_economics_scope(con, city, weeks, part, band)
     if len(df):
         df["variable_cm"] = (df["net_revenue"] - df["rider_cost"] - df["packaging_cost"]).round(2)
         delivered = df["delivered_orders"].replace(0, pd.NA)
         df["variable_cm_per_order"] = (df["variable_cm"] / delivered).astype(float).round(2)
         df["net_revenue_per_order"] = (df["net_revenue"] / delivered).astype(float).round(2)
+        df["fixed_pool_scope"] = scope["fixed_pool_scope"]
+        alloc_per_order = scope["fixed_cost_per_order"] if scope["alloc_denominator_orders"] else 0.0
+        df["fixed_cost_allocated"] = df["delivered_orders"].astype(float) * alloc_per_order
+        df["fully_loaded_cm"] = (df["variable_cm"] - df["fixed_cost_allocated"]).round(2)
+        df["fully_loaded_cm_per_order"] = (df["fully_loaded_cm"] / delivered).astype(float).round(2)
+    else:
+        for col in ("variable_cm", "variable_cm_per_order", "net_revenue_per_order",
+                    "fixed_pool_scope", "fixed_cost_allocated", "fully_loaded_cm",
+                    "fully_loaded_cm_per_order"):
+            df[col] = pd.Series(dtype=float)
     return df
 
 
@@ -163,10 +237,17 @@ def repeat_rate(
     part: str | None = None,
     group: str = "All",
     band: str | None = None,
+    night_only: bool = False,
 ) -> dict[str, Any]:
-    """Share of customers in the active slice with 2+ delivered orders."""
+    """Share of customers in the active slice with 2+ delivered orders.
+
+    ``night_only=True`` restricts the denominator/count to night delivered
+    orders (matching Q8 at default filters), while the default stays all orders.
+    """
     where, params, join = _filter_sql(city, part, group, band)
     where = ["o.status = 'DELIVERED'", "o.is_since_launch", "o.week_num BETWEEN ? AND ?", *where]
+    if night_only:
+        where.append("o.is_night")
     params = [weeks[0], weeks[1], *params]
     row = con.execute(f"""
         WITH per_customer AS (

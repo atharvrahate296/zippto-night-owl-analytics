@@ -247,6 +247,32 @@ def main() -> None:
     four_week["vs_last_4wk_pct"] = 100 * (four_week["yhat_4wk"] / four_week["last_4wk_actual"] - 1)
     four_week = four_week.sort_values("yhat_4wk", ascending=False).reset_index(drop=True)
 
+    # Coherence diagnostic: the aggregate Total model is fitted independently of the city models.
+    total_row_4wk = four_week[four_week["series"] == "Total"].iloc[0]
+    city_sum_4wk = float(four_week.loc[four_week["series"] != "Total", "yhat_4wk"].sum())
+    total_4wk = float(total_row_4wk["yhat_4wk"])
+    coherence_weekly = []
+    for wk in sorted(weekly["week"].unique()):
+        g_wk = weekly[weekly["week"] == wk].set_index("series")
+        tot_wk = float(g_wk.loc["Total", "yhat_orders"])
+        city_wk = float(g_wk.drop("Total")["yhat_orders"].sum())
+        coherence_weekly.append({
+            "week": int(wk),
+            "total_yhat_orders": round(tot_wk, 2),
+            "city_sum_yhat_orders": round(city_wk, 2),
+            "gap_orders": round(tot_wk - city_wk, 2),
+            "gap_pct_of_total": round(100 * (tot_wk - city_wk) / tot_wk, 2) if tot_wk else None,
+        })
+    coherence = {
+        "method": "Independent model selected per series; aggregate Total is not constrained to equal the city sum.",
+        "total_yhat_4wk": round(total_4wk, 2),
+        "city_sum_yhat_4wk": round(city_sum_4wk, 2),
+        "gap_orders": round(total_4wk - city_sum_4wk, 2),
+        "gap_pct_of_total": round(100 * (total_4wk - city_sum_4wk) / total_4wk, 2) if total_4wk else None,
+        "selected_model_per_series": prod_model,
+        "weekly": coherence_weekly,
+    }
+
     bt["h_week"] = ((bt["h"] - 1) // 7 + 1).astype(int)
     hw_wape = (bt.groupby(["model", "h_week"]).apply(lambda g: 100 * g["y"].sub(g["yhat"]).abs().sum() / g["y"].sum(),
                                                      include_groups=False).rename("WAPE_pct").reset_index())
@@ -267,6 +293,7 @@ def main() -> None:
         "wape_by_horizon_week": hw_wape.round(2).to_dict(orient="records"),
         "weekly_forecast": weekly.round(1).to_dict(orient="records"),
         "four_week_summary": four_week.round(2).to_dict(orient="records"),
+        "coherence": coherence,
     }
     (RESULTS / "forecast.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
 
@@ -320,15 +347,25 @@ def main() -> None:
     for r in four_week.itertuples(index=False):
         md.append(f"| {r.series} | {prod_model[r.series]} | {r.yhat_4wk:,.0f} | [{r.lo80_4wk:,.0f}, {r.hi80_4wk:,.0f}] | "
                   f"[{r.lo95_4wk:,.0f}, {r.hi95_4wk:,.0f}] | {r.last_4wk_actual:,.0f} | {r.vs_last_4wk_pct:+.2f}% | {r.last_week_actual:,.0f} |")
-    md += ["", "## 8. Weekly forecast — Total (sum of city forecasts) and by city", "",
-           "| week | week start | " + " | ".join(order_ser[:4]) + " | Total | Total 80% PI | Total 95% PI |",
-           "| :---: | :--- |" + " ---: |" * 4 + " ---: | :---: | :---: |"]
+    md += ["", f"_Coherence note: the aggregate `Total` series is modelled independently (selected model: "
+           f"{prod_model['Total']}); the bottom-up sum of the four city forecasts is {city_sum_4wk:,.2f} orders, "
+           f"a gap of {coherence['gap_orders']:+,.2f} orders ({coherence['gap_pct_of_total']:+.2f}% of Total) versus the "
+           f"aggregate {total_4wk:,.2f}. Each series picks its own lowest-WAPE model, so `Total` is not arithmetically "
+           "constrained to equal the city sum._", "",
+           "## 8. Weekly forecast — independent aggregate `Total` model and city models (not constrained to sum)", "",
+           "| week | week start | " + " | ".join(order_ser[:4]) + " | Total | city-sum | gap | Total 80% PI | Total 95% PI |",
+           "| :---: | :--- |" + " ---: |" * 4 + " ---: | ---: | ---: | :---: | :---: |"]
     for wk in sorted(weekly["week"].unique()):
         g = weekly[weekly["week"] == wk].set_index("series")
+        coh_wk = next(r for r in coherence_weekly if r["week"] == int(wk))
         md.append(f"| {wk} | {g.loc['Total', 'week_start']} | " + " | ".join(f"{g.loc[c, 'yhat_orders']:,.0f}" for c in order_ser[:4])
-                  + f" | **{g.loc['Total', 'yhat_orders']:,.0f}** | [{g.loc['Total', 'lo80']:,.0f}, {g.loc['Total', 'hi80']:,.0f}] | "
+                  + f" | **{g.loc['Total', 'yhat_orders']:,.0f}** | {coh_wk['city_sum_yhat_orders']:,.1f} | "
+                  f"{coh_wk['gap_orders']:+,.1f} | [{g.loc['Total', 'lo80']:,.0f}, {g.loc['Total', 'hi80']:,.0f}] | "
                   f"[{g.loc['Total', 'lo95']:,.0f}, {g.loc['Total', 'hi95']:,.0f}] |")
     md += ["",
+           "**Weekly coherence check:** " + "; ".join(
+               f"week {r['week']} Total {r['total_yhat_orders']:,.1f} vs city sum {r['city_sum_yhat_orders']:,.1f} "
+               f"(gap {r['gap_orders']:+,.1f})" for r in coherence_weekly) + ".", "",
            "_Reading: night demand is a stable, low-seasonality series (day-of-week effects are weak), so simple "
            "baselines are hard to beat. The ML/Ridge model adds value only where the recent level is shifting; the "
            "production model per series is the lowest-WAPE model from the backtest. Intervals are conformal, so "
@@ -426,6 +463,8 @@ def main() -> None:
          f"SeasonalNaive {ov4.set_index('model').loc['SeasonalNaive', 'WAPE_pct']:.2f}%",
          "Selected per series: " + ", ".join(f"{c}={prod_model[c]}" for c in order_ser),
          f"Conformal coverage on holdout: 80% -> {100*cov80:.1f}%, 95% -> {100*cov95:.1f}%",
+         f"Coherence check: aggregate Total {total_4wk:,.0f} vs city sum {city_sum_4wk:,.0f} "
+         f"(gap {coherence['gap_orders']:+,.0f}; independent models, not constrained to sum)",
          "Outputs: results/forecast.csv, results/forecast.json, reports/forecast.md"],
         ok=bool(np.isfinite(tot["yhat_4wk"])),
     )

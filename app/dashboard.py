@@ -33,17 +33,27 @@ from nightowl.dashboard_queries import (  # noqa: E402
     filtered_kpis,
     filtered_unit_economics,
     repeat_rate,
+    unit_economics_scope,
     weekly_metrics,
 )
 from nightowl.dashboard_ui import (  # noqa: E402
     CITY_OPTIONS,
+    COVERAGE_GAP_MESSAGE,
+    COVERAGE_GAP_OPTION_HELP,
     EXPERIMENT_GROUPS,
+    FULLY_LOADED_CM_HELP,
     HOUR_BANDS,
     INTEGER_LABELS,
     MONEY_LABELS,
     PERCENT_LABELS,
     QUESTION_TITLES,
     RATE_LABELS,
+    VARIABLE_CM_HELP,
+    benchmark_issues,
+    benchmark_summary,
+    brushed_weeks,
+    clamped_weeks,
+    coverage_gap_notice,
     filter_summary,
     question_ids,
     question_label,
@@ -51,6 +61,9 @@ from nightowl.dashboard_ui import (  # noqa: E402
     relabel_answers,
     resolve_api_key,
     resolve_server_api_key,
+    resolve_server_model,
+    scope_badge,
+    selected_city,
     waterfall_steps,
 )
 from nightowl.simulator import PRESETS, simulate_footprint  # noqa: E402
@@ -73,60 +86,97 @@ def get_con():
     if not DUCKDB_PATH.exists():
         with st.spinner("First run: building the cleaned DuckDB warehouse from data/raw/orders.csv ..."):
             subprocess.run([sys.executable, "-m", "nightowl.clean"], cwd=str(ROOT), check=True)
+    # `clean` creates orders_clean + dimension views only; also ensure q01..q12,
+    # v_margin_lines and store_night_spine exist (required by dashboard + NL SQL).
+    from nightowl.questions import REQUIRED_VIEWS, ensure_views
+
     con = duckdb.connect(str(DUCKDB_PATH), read_only=True)
-    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
-    if "cost_sheet" not in tables:
-        con.execute(
-            f"CREATE OR REPLACE TEMP VIEW cost_sheet AS "
-            f"SELECT * FROM read_json_auto('{(ROOT / 'data' / 'raw' / 'cost_sheet.json').as_posix()}')"
-        )
-    return con
+    views = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if REQUIRED_VIEWS <= views:
+        return con
+    con.close()
+    rw = duckdb.connect(str(DUCKDB_PATH))
+    try:
+        ensure_views(rw)
+    finally:
+        rw.close()
+    return duckdb.connect(str(DUCKDB_PATH), read_only=True)
 
 
-@st.cache_data
-def load_json(name: str):
+def current_db_mtime() -> float:
+    """Warehouse mtime used in cache keys so rebuilds invalidate cached queries."""
+    return DUCKDB_PATH.stat().st_mtime if DUCKDB_PATH.exists() else 0.0
+
+
+def _file_mtime(name: str) -> float:
+    """Artifact mtime used in load cache keys so regenerated files invalidate caches."""
+    p = ROOT / name
+    return p.stat().st_mtime if p.exists() else 0.0
+
+
+@st.cache_data(ttl=300)
+def _load_json_cached(name: str, mtime: float):
     p = ROOT / name
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
-@st.cache_data
-def load_csv(name: str):
+@st.cache_data(ttl=300)
+def _load_csv_cached(name: str, mtime: float):
     p = ROOT / name
     return pd.read_csv(p) if p.exists() else None
 
 
-@st.cache_data
-def kpis_cached(city: str, weeks: tuple[int, int], band: str | None, group: str) -> dict:
+def load_json(name: str):
+    return _load_json_cached(name, _file_mtime(name))
+
+
+def load_csv(name: str):
+    return _load_csv_cached(name, _file_mtime(name))
+
+
+@st.cache_data(ttl=300)
+def kpis_cached(city: str, weeks: tuple[int, int], band: str | None, group: str,
+                db_mtime: float = 0.0) -> dict:
     return filtered_kpis(get_con(), city, weeks, None, group, band)
 
 
-@st.cache_data
-def repeat_cached(city: str, weeks: tuple[int, int], band: str | None, group: str) -> dict:
-    return repeat_rate(get_con(), city, weeks, None, group, band)
+@st.cache_data(ttl=300)
+def repeat_cached(city: str, weeks: tuple[int, int], band: str | None, group: str,
+                  night_only: bool = False, db_mtime: float = 0.0) -> dict:
+    return repeat_rate(get_con(), city, weeks, None, group, band, night_only=night_only)
 
 
-@st.cache_data
-def weekly_metrics_cached(city: str, weeks: tuple[int, int], band: str | None, group: str) -> pd.DataFrame:
+@st.cache_data(ttl=300)
+def weekly_metrics_cached(city: str, weeks: tuple[int, int], band: str | None, group: str,
+                          db_mtime: float = 0.0) -> pd.DataFrame:
     return weekly_metrics(get_con(), city, weeks, None, group, band)
 
 
-@st.cache_data
-def filtered_unit_economics_cached(city: str, weeks: tuple[int, int], band: str | None, group: str) -> pd.DataFrame:
+@st.cache_data(ttl=300)
+def filtered_unit_economics_cached(city: str, weeks: tuple[int, int], band: str | None, group: str,
+                                   db_mtime: float = 0.0) -> pd.DataFrame:
     return filtered_unit_economics(get_con(), city, weeks, None, group, band)
 
 
-@st.cache_data
-def city_daily_cached(city: str, weeks: tuple[int, int], band: str | None, group: str) -> pd.DataFrame:
+@st.cache_data(ttl=300)
+def unit_scope_cached(city: str, weeks: tuple[int, int], band: str | None,
+                      db_mtime: float = 0.0) -> dict:
+    return unit_economics_scope(get_con(), city, weeks, None, band)
+
+
+@st.cache_data(ttl=300)
+def city_daily_cached(city: str, weeks: tuple[int, int], band: str | None, group: str,
+                      db_mtime: float = 0.0) -> pd.DataFrame:
     return city_daily_orders(get_con(), city, weeks, None, group, band)
 
 
-@st.cache_data
-def city_novelty_cached(city: str) -> pd.DataFrame:
+@st.cache_data(ttl=300)
+def city_novelty_cached(city: str, db_mtime: float = 0.0) -> pd.DataFrame:
     return city_weekly_novelty(get_con(), city)
 
 
-@st.cache_data
-def forecast_actuals(series: str, granularity: str) -> pd.DataFrame:
+@st.cache_data(ttl=300)
+def forecast_actuals(series: str, granularity: str, db_mtime: float = 0.0) -> pd.DataFrame:
     con = get_con()
     city_sql = "" if series == "Total" else "AND o.city = ?"
     params: list = [] if series == "Total" else [series]
@@ -147,25 +197,6 @@ def forecast_actuals(series: str, granularity: str) -> pd.DataFrame:
     """, params).df()
     df["date"] = pd.to_datetime("2026-09-28") + pd.to_timedelta((df["week"] - 9) * 7, unit="D")
     return df[["date", "actual"]]
-
-
-def brushed_weeks(event, name: str = "brush") -> tuple[float, float] | None:
-    """Best-effort extraction of the brushed week range from a Streamlit Altair event."""
-    try:
-        data = event.selection if hasattr(event, "selection") else event.get("selection")
-        if not data:
-            return None
-        node = data.get(name, data) if isinstance(data, dict) else None
-        if not isinstance(node, dict):
-            return None
-        for key in ("week_num", "week_num:O", "week"):
-            val = node.get(key)
-            if isinstance(val, (list, tuple)) and len(val) == 2:
-                lo, hi = float(val[0]), float(val[1])
-                return (min(lo, hi), max(lo, hi))
-    except Exception:  # noqa: BLE001 - selection payload is UI-only
-        return None
-    return None
 
 
 def pct_text(value) -> str:
@@ -737,7 +768,7 @@ def reference_answer(question: str, con, note: str) -> dict | None:
                 "note": f"{note} Preview failed: {e}"}
 
 
-def answer_question(question: str, api_key: str | None, con) -> dict:
+def answer_question(question: str, api_key: str | None, con, model_name: str | None = None) -> dict:
     """Run one Ask-the-Data question through live Gemini or the offline reference fallback."""
     mod = nl2sql_mod
     if not api_key:
@@ -748,7 +779,9 @@ def answer_question(question: str, api_key: str | None, con) -> dict:
                 "note": "No API key configured. Pick a gold-set question for the reference answer, "
                         "or add a key in sidebar Settings / set GEMINI_API_KEY to enable live SQL generation."}
 
-    generate, state = mod.make_gemini_generator(api_key, os.environ.get("GEMINI_MODEL"))
+    generate, state = mod.make_gemini_generator(
+        api_key, model_name or os.environ.get("GEMINI_MODEL")
+    )
     feedback, last_sql, last_err = None, None, None
     for attempt in range(1, mod.MAX_ATTEMPTS + 1):
         try:
@@ -775,8 +808,6 @@ answers = load_json("results/answers.json") or {}
 econ = load_json("results/economics.json") or {}
 exp = load_json("results/experiment.json") or {}
 halo = load_json("results/halo.json") or {}
-fc = load_json("results/forecast.json") or {}
-nl = load_json("results/nl2sql.json")
 
 st.markdown(
     """
@@ -838,6 +869,10 @@ st.markdown(
       .question-title { font-size:1.12rem; font-weight:700; color:var(--ink); line-height:1.4;
           letter-spacing:-.015em; }
       .question-text { color:var(--muted); font-size:.92rem; line-height:1.55; margin:0 0 .7rem; }
+      .scope-strip { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; background:var(--surface);
+          border:1px solid var(--line); border-radius:11px; padding:.55rem .8rem; margin:.15rem 0 .8rem;
+          color:var(--muted); font-size:.86rem; }
+      .scope-strip b { color:var(--ink); font-weight:600; }
       hr { border-color:var(--line); }
     </style>
     """,
@@ -854,6 +889,50 @@ def reset_filters() -> None:
         "filter_group": "All",
     }.items():
         st.session_state[key] = value
+    st.session_state.pop("_last_city_pick", None)
+    st.session_state.pop("city_trend_chart", None)
+
+
+def apply_brushed_weeks(lo: float, hi: float) -> None:
+    """Widget callback: write the clamped brushed range back to the weeks slider."""
+    st.session_state["filter_weeks"] = clamped_weeks(lo, hi)
+
+
+def reset_city() -> None:
+    """Widget callback: clear the clicked city filter."""
+    st.session_state["filter_city"] = "All"
+    st.session_state.pop("_last_city_pick", None)
+    st.session_state.pop("city_trend_chart", None)
+
+
+def clear_nl_history() -> None:
+    """Clear the Ask-the-Data session history and current answer."""
+    st.session_state["nl_history"] = []
+    st.session_state["nl_answer"] = None
+
+
+def _remember_nl_answer(answer: dict) -> None:
+    """Append one Ask-the-Data answer to the session history (last 5, capped preview)."""
+    df = answer.get("df")
+    rows = df.head(200).to_dict("records") if df is not None else None
+    entry = {
+        "question": answer.get("question", ""),
+        "note": answer.get("note", ""),
+        "sql": answer.get("sql"),
+        "rows": rows,
+    }
+    hist = list(st.session_state.get("nl_history") or [])
+    hist.append(entry)
+    st.session_state["nl_history"] = hist[-5:]
+
+
+# Apply pending click-through selection before the sidebar widgets are instantiated.
+if "_pending_city" in st.session_state:
+    pending_city = st.session_state.pop("_pending_city")
+    if pending_city in CITY_OPTIONS:
+        st.session_state["filter_city"] = pending_city
+if "nl_history" not in st.session_state:
+    st.session_state["nl_history"] = []
 
 
 with st.sidebar:
@@ -864,11 +943,16 @@ with st.sidebar:
                         help="Filter KPIs, charts and tables by city.")
     weeks = st.slider("Weeks since launch", 9, 16, (9, 16), key="filter_weeks",
                       help="Live slice covers weeks 9–16; canonical benchmarks stay full-sample.")
-    band_label = st.selectbox("Hour band (IST)", list(HOUR_BANDS.keys()), key="filter_band",
-                              help="00:00–03:59 is Night; use other bands to inspect day-part splits.")
+    band_label = st.selectbox(
+        "Hour band (IST)", list(HOUR_BANDS.keys()), key="filter_band",
+        help="00:00–03:59 is Night; use other bands to inspect day-part splits. "
+             + COVERAGE_GAP_OPTION_HELP,
+    )
     group = st.selectbox("Experiment group", EXPERIMENT_GROUPS, key="filter_group",
                          help="Filter live KPIs by randomised experiment arm.")
     band = HOUR_BANDS[band_label]
+    if band == "04-06":
+        st.caption(COVERAGE_GAP_MESSAGE)
     st.button("Reset filters", key="reset_filters", on_click=reset_filters,
               icon=":material/restart_alt:", width="stretch")
     st.caption("Charts follow the live slice; canonical benchmarks remain full-sample.")
@@ -883,20 +967,20 @@ with st.sidebar:
         )
         try:
             server_key = resolve_server_api_key(os.environ, st.secrets)
+            server_model = resolve_server_model(os.environ, st.secrets)
         except Exception:  # noqa: BLE001 - secrets may be unavailable locally
             server_key = resolve_server_api_key(os.environ)
+            server_model = resolve_server_model(os.environ)
         active_key, key_source = resolve_api_key(st.session_state.get("user_gemini_api_key"), server_key)
         if st.button("Test API key", key="test_gemini_key", width="stretch"):
             if not active_key:
                 st.error("No API key configured.")
             else:
                 try:
-                    from google import genai
-
                     with st.spinner("Testing connection..."):
-                        client = genai.Client(api_key=active_key)
-                        next(iter(client.models.list()), None)
-                    st.success(f"Connected ({key_source}).")
+                        generate, state = nl2sql_mod.make_gemini_generator(active_key, server_model)
+                        generate("Connectivity check: return a DuckDB SELECT 1 AS ok")
+                    st.success(f"Connected ({key_source}) via {state.get('model')}.")
                 except Exception as e:  # noqa: BLE001
                     st.error(f"Connection failed: {e}")
 
@@ -910,12 +994,29 @@ tabs = st.tabs(["Overview", "Experiment", "Forecast", "Ask the Data"])
 # Tab 1: live KPIs, trends, simulator, city detail and question browser
 with tabs[0]:
     st.subheader("Live KPIs")
-    k = kpis_cached(city, weeks, band, group)
-    fed = filtered_unit_economics_cached(city, weeks, band, group)
-    rr = repeat_cached(city, weeks, band, group)
+    db_mtime = current_db_mtime()
+    k = kpis_cached(city, weeks, band, group, db_mtime)
+    fed = filtered_unit_economics_cached(city, weeks, band, group, db_mtime)
+    rr = repeat_cached(city, weeks, band, group, False, db_mtime)
+    rr_night = repeat_cached(city, weeks, band, group, True, db_mtime)
+    scope_meta = unit_scope_cached(city, weeks, band, db_mtime)
     total_delivered = int(fed["delivered_orders"].sum()) if len(fed) else 0
     var_cm_order = float(fed["variable_cm"].sum()) / total_delivered if total_delivered else None
-    st.caption("Updates with the sidebar slice · hover the ⓘ on a card for its definition.")
+    fully_loaded_cm_order = (
+        float(fed["fully_loaded_cm"].sum()) / total_delivered if total_delivered else None
+    )
+    st.markdown(
+        f"<div class='scope-strip'>{scope_badge('live')}"
+        f"<span><b>City:</b> {html_escape(str(city))}</span>"
+        f"<span><b>Weeks:</b> {weeks[0]}–{weeks[1]}</span>"
+        f"<span><b>Hour band:</b> {html_escape(str(band_label))}</span>"
+        f"<span><b>Group:</b> {html_escape(str(group))}</span></div>",
+        unsafe_allow_html=True,
+    )
+    gap_notice = coverage_gap_notice(band, total_delivered)
+    if gap_notice:
+        st.warning(gap_notice)
+    st.caption("Live KPIs update with the sidebar slice · hover the ⓘ on a card for its definition.")
 
     r1 = st.columns(4)
     r1[0].metric("Delivered orders", f"{int(k['delivered_orders'] or 0):,}",
@@ -924,30 +1025,53 @@ with tabs[0]:
                  help="Delivered GMV plus refund rows (net of refunds).")
     r1[2].metric("AOV", money_text(k["aov"]),
                  help="Average delivered order value (GMV).")
-    r1[3].metric("Variable CM / order", money_text(var_cm_order, 2, signed=True),
-                 help="Net revenue minus rider and packaging cost per delivered order. "
-                      "The fixed night-store pool is excluded.")
-    r2 = st.columns(4)
-    r2[0].metric("Night share", pct_text(k["night_share_pct"]),
+    r1[3].metric("Night share", pct_text(k["night_share_pct"]),
                  help="Night delivered orders (00:00–03:59 IST) as % of delivered orders in the slice.")
-    r2[1].metric("Repeat rate", pct_text(rr["repeat_rate_pct"]),
-                 help="Customers with 2+ delivered orders in the slice, as % of customers with 1+.")
-    r2[2].metric("On-time %", pct_text(k["on_time_pct"]),
+    r2 = st.columns(4)
+    r2[0].metric("Variable CM / order", money_text(var_cm_order, 2, signed=True),
+                 help=VARIABLE_CM_HELP)
+    r2[1].metric("Fully loaded CM / order", money_text(fully_loaded_cm_order, 2, signed=True),
+                 help=FULLY_LOADED_CM_HELP)
+    r2[2].metric("Repeat rate (slice)", pct_text(rr["repeat_rate_pct"]),
+                 help="Customers with 2+ delivered orders of any time of day in the active slice, "
+                      "as % of customers with 1+.")
+    r2[3].metric("Night repeat rate", pct_text(rr_night["repeat_rate_pct"]),
+                 help="Customers with 2+ delivered night orders (00:00–03:59 IST) in the active slice, "
+                      "as % of night customers; matches Q8 at default filters.")
+    r3 = st.columns(4)
+    r3[0].metric("On-time %", pct_text(k["on_time_pct"]),
                  help="Delivered within promised minutes, as % of delivered orders.")
-    r2[3].metric("Refund rate", pct_text(k["refund_rate_pct"]),
+    r3[1].metric("Refund rate", pct_text(k["refund_rate_pct"]),
                  help="Refunded GMV as % of delivered GMV.")
+
+    if scope_meta["includes_night"]:
+        store_nights = int(scope_meta["stores"]) * int(scope_meta["nights"])
+        if scope_meta["alloc_denominator_orders"]:
+            alloc_caption = (
+                f"Fixed night-store pool in slice: {money_text(scope_meta['fixed_pool_scope'])} over "
+                f"{store_nights:,} store-nights · allocated at "
+                f"{money_text(scope_meta['fixed_cost_per_order'], 2)} per delivered order across all arms."
+            )
+        else:
+            alloc_caption = (
+                f"Fixed night-store pool in slice: {money_text(scope_meta['fixed_pool_scope'])} over "
+                f"{store_nights:,} store-nights · no delivered orders in scope to allocate."
+            )
+    else:
+        alloc_caption = "Day-only band: the fixed night-store pool is excluded (₹0 allocated)."
+    st.caption(alloc_caption)
 
     st.space("small")
     st.subheader("Trends & margin")
     left, right = st.columns([1.15, 1], gap="large")
     with left:
         with st.container(border=True, key="card_weekly_trend"):
-            st.markdown("**Weekly trend**")
+            st.markdown(f"**Weekly trend** &nbsp; {scope_badge('live')}", unsafe_allow_html=True)
             metric = st.segmented_control(
                 "Metric", ["Orders", "Net GMV", "Night share %"],
                 default="Orders", key="weekly_metric", label_visibility="collapsed",
             ) or "Orders"
-            wm = weekly_metrics_cached(city, weeks, band, group)
+            wm = weekly_metrics_cached(city, weeks, band, group, db_mtime)
             if len(wm):
                 brush = alt.selection_interval(encodings=["x"], name="brush")
                 if metric == "Night share %":
@@ -978,7 +1102,7 @@ with tabs[0]:
                                         on_select="rerun", selection_mode=["brush"])
                 rng = brushed_weeks(event)
                 if rng:
-                    lo_w, hi_w = rng
+                    lo_w, hi_w = clamped_weeks(*rng)
                     sub = wm[(wm["week_num"] >= lo_w) & (wm["week_num"] <= hi_w)]
                     if len(sub):
                         st.caption(
@@ -986,6 +1110,12 @@ with tabs[0]:
                             f"{int(sub[['night_orders', 'day_orders']].to_numpy().sum()):,} orders · "
                             f"net GMV ₹{(sub['night_net_gmv'] + sub['day_net_gmv']).sum():,.0f} · "
                             f"night share {100.0 * sub['night_orders'].sum() / max(1, (sub['night_orders'] + sub['day_orders']).sum()):.2f}%.")
+                    st.button(
+                        "Apply brushed weeks", key="apply_brushed_weeks",
+                        on_click=apply_brushed_weeks, args=(lo_w, hi_w),
+                        icon=":material/date_range:",
+                        help=f"Set the sidebar week slider to {lo_w}–{hi_w} and refresh all live slices.",
+                    )
                 else:
                     st.caption("Drag across weeks to brush a range · click a legend item to isolate it.")
                 with st.expander("Weekly data table"):
@@ -997,8 +1127,9 @@ with tabs[0]:
         with st.container(border=True, key="card_waterfall"):
             wh_l, wh_r = st.columns([1.5, 1], vertical_alignment="bottom")
             wh_l.markdown(
-                "**Margin waterfall**  \n"
-                "<span style='color:#475569;font-size:.85rem'>₹ per delivered order · canonical</span>",
+                f"**Margin waterfall** &nbsp; {scope_badge('canonical')}  \n"
+                "<span style='color:#475569;font-size:.85rem'>₹ per delivered order · full-sample canonical · "
+                "sidebar filters do not apply</span>",
                 unsafe_allow_html=True,
             )
             wf = econ.get("waterfall", {})
@@ -1036,8 +1167,9 @@ with tabs[0]:
                     )
 
     st.space("small")
-    st.subheader("CFO what-if lab")
-    st.caption("Adjust the footprint and pricing levers to test scenarios against the canonical night baseline.")
+    st.markdown(f"### CFO what-if lab &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
+    st.caption("Sidebar filters do not apply · adjust the footprint and pricing levers against the "
+               "canonical full-sample night baseline.")
     ctrl_col, out_col = st.columns([1, 1.25], gap="large")
     with ctrl_col:
         with st.container(border=True, key="card_levers"):
@@ -1102,15 +1234,15 @@ with tabs[0]:
                            "delivery fee adds per order.")
 
     st.space("small")
-    st.subheader("City economics")
+    st.markdown(f"### City economics &nbsp; {scope_badge('live')}", unsafe_allow_html=True)
     with st.container(border=True, key="card_city_trend"):
         head_l, head_r = st.columns([3, 1], vertical_alignment="bottom")
         head_l.markdown(
-            "**Daily delivered orders by city**  \n"
-            "<span style='color:#475569;font-size:.85rem'>Live slice · hover for values · scroll to zoom · drag to pan</span>",
+            f"**Daily delivered orders by city** &nbsp; {scope_badge('live')}  \n"
+            "<span style='color:#475569;font-size:.85rem'>Live slice · click a city to filter · hover for values</span>",
             unsafe_allow_html=True,
         )
-        cs = city_daily_cached(city, weeks, band, group)
+        cs = city_daily_cached(city, weeks, band, group, db_mtime)
         if len(cs):
             long_city = cs.rename(columns={"date": "date", "orders": "orders"})
             long_city["date"] = pd.to_datetime(long_city["date"])
@@ -1120,6 +1252,8 @@ with tabs[0]:
                 long_city["orders"] = long_city.groupby("city")["orders"].transform(
                     lambda s: s.rolling(7, min_periods=1).mean())
             nearest = alt.selection_point(nearest=True, on="pointerover", fields=["date"], empty=False)
+            city_sel = alt.selection_point(name="city_pick", fields=["city"], on="click",
+                                           clear="doubleclick", empty=True)
             cbase = alt.Chart(long_city).encode(
                 x=alt.X("date:T", title=None),
                 y=alt.Y("orders:Q", title="Delivered orders" + (" (7-day avg)" if use_ma else "")),
@@ -1127,23 +1261,40 @@ with tabs[0]:
                                 legend=alt.Legend(title=None, orient="top")),
             )
             clines = cbase.mark_line(strokeWidth=2).encode(
+                opacity=alt.condition(city_sel, alt.value(1), alt.value(0.2)),
                 tooltip=[alt.Tooltip("date:T", title="Date"), "city", alt.Tooltip("orders:Q", format=",.2f")])
-            cpoints = cbase.mark_point(size=60, filled=True).encode(
-                opacity=alt.condition(nearest, alt.value(1), alt.value(0)),
+            cpoints = cbase.mark_point(size=42, filled=True).encode(
+                opacity=alt.condition(nearest, alt.value(1), alt.value(0.55)),
+                size=alt.condition(nearest, alt.value(80), alt.value(38)),
                 tooltip=[alt.Tooltip("date:T", title="Date"), "city", alt.Tooltip("orders:Q", format=",.2f")],
-            ).add_params(nearest)
+            )
             crule = alt.Chart(long_city).mark_rule(color=NEUTRAL, strokeDash=[4, 4]).encode(
                 x="date:T",
                 opacity=alt.condition(nearest, alt.value(0.75), alt.value(0)),
             )
-            city_chart = (clines + cpoints + crule).interactive().properties(height=270)
-            st.altair_chart(chart_theme(city_chart), width="stretch")
+            city_chart = (clines + cpoints + crule).add_params(nearest, city_sel).interactive().properties(height=270)
+            city_event = st.altair_chart(
+                chart_theme(city_chart), width="stretch", key="city_trend_chart",
+                on_select="rerun", selection_mode="city_pick",
+            )
+            picked_city = selected_city(city_event)
+            if picked_city and picked_city != st.session_state.get("_last_city_pick"):
+                if picked_city in CITY_OPTIONS and picked_city != "All":
+                    st.session_state["_last_city_pick"] = picked_city
+                    st.session_state["_pending_city"] = picked_city
+                    st.rerun()
+            elif not picked_city:
+                st.session_state["_last_city_pick"] = None
+            st.caption("Click any city line or point to set the sidebar city filter; double-click to clear.")
+            if city != "All":
+                st.button("Reset city to All", key="reset_city_btn", on_click=reset_city,
+                          icon=":material/location_off:")
         else:
             st.caption("No delivered orders in this slice.")
 
     t1, t2 = st.columns(2, gap="large")
     with t1:
-        with st.expander("Canonical night economics by city"):
+        with st.expander("Canonical night economics by city · full-sample"):
             if econ.get("by_city_night"):
                 cdf = pd.DataFrame(econ["by_city_night"])
                 st.dataframe(cdf[["city", "night_delivered_orders", "night_orders_per_store_night",
@@ -1157,7 +1308,9 @@ with tabs[0]:
                              })
         with st.expander("Live filtered unit economics"):
             if len(fed):
-                st.dataframe(fed[["city", "delivered_orders", "net_revenue", "variable_cm", "variable_cm_per_order"]],
+                st.dataframe(fed[["city", "delivered_orders", "net_revenue", "variable_cm",
+                                  "variable_cm_per_order", "fixed_cost_allocated", "fully_loaded_cm",
+                                  "fully_loaded_cm_per_order"]],
                              hide_index=True, width="stretch", column_config={
                                  "city": "City",
                                  "delivered_orders": "Delivered orders",
@@ -1165,13 +1318,41 @@ with tabs[0]:
                                  "variable_cm": st.column_config.NumberColumn("Variable CM (₹)", format="%.2f"),
                                  "variable_cm_per_order": st.column_config.NumberColumn(
                                      "Variable CM / order (₹)", format="%.2f"),
+                                 "fixed_cost_allocated": st.column_config.NumberColumn(
+                                     "Fixed pool allocated (₹)", format="%.2f"),
+                                 "fully_loaded_cm": st.column_config.NumberColumn(
+                                     "Fully loaded CM (₹)", format="%.2f"),
+                                 "fully_loaded_cm_per_order": st.column_config.NumberColumn(
+                                     "Fully loaded CM / order (₹)", format="%.2f"),
                              })
-                st.caption("Variable CM excludes the canonical fixed night-store pool "
-                           "(₹2,060,800 over 896 store-nights).")
+                st.caption("Net revenue includes attributed refunds; denominators are delivered orders. "
+                           "Fully loaded CM subtracts this slice's fixed night-store pool allocation.")
             else:
                 st.caption("No delivered/refunded orders in this filter slice.")
+        with st.expander("Refund treatment sensitivity · canonical"):
+            rs = econ.get("refund_sensitivity") or {}
+            if rs.get("night") and rs.get("day"):
+                st.caption(rs.get("method", ""))
+                r_rows = []
+                for win in ("night", "day"):
+                    rw = rs[win]
+                    r_rows.append({
+                        "window": win.title(),
+                        "delivered_orders": rw["delivered_orders"],
+                        "cm_per_order_incl_refunds": rw["cm_per_order_incl_refunds"],
+                        "cm_per_order_excl_refunds": rw["cm_per_order_excl_refunds"],
+                        "per_order_delta": rw["per_order_delta"],
+                    })
+                st.dataframe(pd.DataFrame(r_rows), hide_index=True, width="stretch")
+                if rs.get("by_city_night"):
+                    city_rs = pd.DataFrame(rs["by_city_night"])
+                    st.dataframe(city_rs[["city", "cm_per_order_incl_refunds",
+                                          "cm_per_order_excl_refunds", "per_order_delta"]],
+                                 hide_index=True, width="stretch")
+                st.caption("Headline decision unchanged: Hyderabad remains the worst night city under both "
+                           "delivered-only and net-of-refunds treatment.")
     with t2:
-        with st.expander("Break-even sensitivity by city"):
+        with st.expander("Break-even sensitivity by city · canonical full-sample"):
             if econ.get("breakeven_by_city"):
                 bdf = pd.DataFrame(econ["breakeven_by_city"])
                 st.dataframe(bdf[["city", "current_orders_per_store_night", "breakeven_orders_per_store_night",
@@ -1188,10 +1369,10 @@ with tabs[0]:
                              })
 
     st.space("small")
-    st.subheader("Business questions")
+    st.markdown(f"### Business questions &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
     with st.container(border=True, key="card_questions"):
-        st.caption("Canonical since-launch answers (weeks 9–16). Pick a question to inspect its answer table "
-                   "and reference SQL.")
+        st.caption("Canonical full-sample since-launch answers (weeks 9–16); sidebar filters do not change "
+                   "these. Pick a question to inspect its answer table and reference SQL.")
         qids = question_ids(answers)
         if qids:
             left_q, right_q = st.columns([1.25, 2], gap="large")
@@ -1234,9 +1415,9 @@ with tabs[0]:
 
 # Tab 2: experiment, novelty and halo
 with tabs[1]:
-    st.subheader("Free-delivery experiment")
-    st.caption("Randomised ITT readout · 42,000 assigned users · weeks 9–16. "
-               "Select a city in the sidebar to highlight its subgroup row and city novelty view.")
+    st.markdown(f"### Free-delivery experiment &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
+    st.caption("Canonical both-arm 42,000-user experiment; city highlights subgroup/novelty view; "
+               "weeks/group do not restrict the ITT.")
     if exp:
         itt = exp["itt"]
         c1, c2, c3, c4 = st.columns(4)
@@ -1248,23 +1429,33 @@ with tabs[1]:
                   help="Share of assigned users placing at least one order.")
         c3.metric("AOV difference", f"₹{itt['aov']['treat_mean'] - itt['aov']['control_mean']:+.2f}",
                   delta=f"p={itt['aov']['welch']['p']:.3f}", help="Welch test on delivered order value.")
-        c4.metric("CM per assigned user", f"₹{itt['contribution_margin_per_user']['diff']:+.2f}",
+        c4.metric("Fully loaded CM / user",
+                  money_text(itt['contribution_margin_per_user']['diff'], 2, signed=True),
                   delta=f"treat ₹{itt['contribution_margin_per_user']['treat_mean']:.2f} vs "
                         f"control ₹{itt['contribution_margin_per_user']['control_mean']:.2f}",
-                  delta_color="inverse", help="Contribution margin allocated per assigned user.")
+                  delta_color="inverse",
+                  help="Contribution margin per assigned user including the fixed night-store "
+                       f"allocation (₹{itt.get('store_alloc_per_order_inr', 0.0):.2f}/order).")
+        vcm = itt.get("variable_cm_per_user")
+        if vcm:
+            st.caption(
+                f"Variable CM/user: {money_text(vcm['diff'], 2, signed=True)} · fully loaded CM/user: "
+                f"{money_text(itt['contribution_margin_per_user']['diff'], 2, signed=True)} "
+                f"(includes the committed fixed-store allocation of ₹{itt.get('store_alloc_per_order_inr', 0.0):.2f}/order)."
+            )
 
         left, right = st.columns([1.15, 1], gap="large")
         with left:
             with st.container(border=True, key="card_novelty"):
-                st.markdown("**Novelty decay**")
+                st.markdown(f"**Novelty decay** &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
                 nov_metric = st.segmented_control(
                     "Metric", ["Frequency lift %", "Orders per user: treat vs control"],
                     default="Frequency lift %", key="novelty_metric", label_visibility="collapsed",
                 ) or "Frequency lift %"
                 if city != "All":
-                    wdf = city_novelty_cached(city).copy()
+                    wdf = city_novelty_cached(city, db_mtime).copy()
                     wdf["week_num"] = wdf["week"]
-                    st.caption(f"City view: **{city}** · hover for values.")
+                    st.caption(f"City subgroup view: **{city}** · hover for values.")
                 else:
                     wdf = pd.DataFrame(exp["novelty"]["weekly"]).sort_values("week").copy()
                     wdf["week_num"] = wdf["week"]
@@ -1328,7 +1519,8 @@ with tabs[1]:
         with right:
             with st.container(border=True, key="card_subgroups"):
                 sh_l, sh_r = st.columns([1.2, 1], vertical_alignment="bottom")
-                sh_l.markdown("**Subgroup frequency lift**")
+                sh_l.markdown(f"**Subgroup frequency lift** &nbsp; {scope_badge('canonical')}",
+                              unsafe_allow_html=True)
                 with sh_r:
                     show_ref = st.toggle("Overall ITT reference", value=True, key="subgroup_ref")
                 gaps = exp.get("subgroups", {})
@@ -1400,24 +1592,40 @@ with tabs[1]:
 
 # Tab 3: forecast
 with tabs[2]:
-    st.subheader("4-week night demand forecast")
-    st.caption("Weeks 17–20 · 23 Nov – 20 Dec 2026 · canonical forecast. "
-               "Scroll to zoom, drag to pan and hover for values.")
+    st.markdown(f"### 4-week night demand forecast &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
+    st.caption("Canonical weeks 17–20 forecast · 23 Nov – 20 Dec 2026 · sidebar city selects the series; "
+               "weeks/group do not apply. Scroll to zoom, drag to pan and hover for values.")
+    fc = load_json("results/forecast.json") or {}
     fcf = load_csv("results/forecast.csv")
     if fc and fcf is not None:
         fw = pd.DataFrame(fc["four_week_summary"])
         fw["model"] = fw["series"].map(fc["selected_model_per_series"])
         tot = fw[fw["series"] == "Total"].iloc[0]
-        c1, c2, c3 = st.columns(3)
+        coh = fc.get("coherence") or {}
+        c1, c2, c3, c4 = st.columns(4)
         c1.metric("Total 4-week forecast", f"{tot['yhat_4wk']:,.0f}",
                   delta=f"{tot['vs_last_4wk_pct']:+.2f}% vs last 4 weeks")
-        c2.metric("95% prediction interval", f"{tot['lo95_4wk']:,.0f} – {tot['hi95_4wk']:,.0f}",
+        if coh:
+            c2.metric("Bottom-up city sum", f"{coh['city_sum_yhat_4wk']:,.1f}",
+                      delta=f"{coh['gap_orders']:+,.2f} vs independent Total", delta_color="off",
+                      help="Sum of the four city forecasts; the independent aggregate Total model is not "
+                           "constrained to equal this sum.")
+        else:
+            c2.metric("Bottom-up city sum", "—", delta="coherence unavailable", delta_color="off")
+        c3.metric("95% prediction interval", f"{tot['lo95_4wk']:,.0f} – {tot['hi95_4wk']:,.0f}",
                   help="Conformal interval from rolling-origin backtest residuals.")
-        c3.metric("Total-series backtest WAPE", f"{fc['total_series_4wk'][0]['WAPE_pct']:.2f}%",
+        c4.metric("Total-series backtest WAPE", f"{fc['total_series_4wk'][0]['WAPE_pct']:.2f}%",
                   delta=f"best: {fc['total_series_4wk'][0]['model']}", delta_color="off")
+        if coh:
+            st.caption(
+                f"Forecast coherence: independent aggregate Total {coh['total_yhat_4wk']:,.1f} vs "
+                f"bottom-up city sum {coh['city_sum_yhat_4wk']:,.1f} · gap "
+                f"{coh['gap_orders']:+,.2f} orders ({coh['gap_pct_of_total']:+.2f}% of Total). "
+                "Each series selects its own model; Total is not constrained to equal the city sum."
+            )
         default_series = city if city != "All" else "Total"
         with st.container(border=True, key="card_forecast_controls"):
-            st.markdown("**Forecast controls**")
+            st.markdown(f"**Forecast controls** &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
             fcol1, fcol2, fcol3, fcol4, fcol5 = st.columns([1.4, 1.15, .7, .7, 1.1],
                                                              vertical_alignment="bottom")
             with fcol1:
@@ -1436,7 +1644,7 @@ with tabs[2]:
             with fcol5:
                 st.caption(f"Model: **{fc['selected_model_per_series'][series]}**")
 
-        act = forecast_actuals(series, granularity)
+        act = forecast_actuals(series, granularity, db_mtime)
         if granularity == "Weekly":
             fw_s = pd.DataFrame(fc["weekly_forecast"])
             fw_s = fw_s[fw_s["series"] == series].copy()
@@ -1484,13 +1692,37 @@ with tabs[2]:
 
         left, right = st.columns([1.15, 1], gap="large")
         with left:
+            if coh:
+                with st.expander("Forecast coherence · independent Total vs city sum"):
+                    st.caption(coh.get("method", ""))
+                    coh_summary = pd.DataFrame([
+                        {"basis": "Aggregate Total model (independent)",
+                         "yhat_4wk": coh["total_yhat_4wk"],
+                         "gap_orders": 0.0},
+                        {"basis": "Sum of four city models (bottom-up)",
+                         "yhat_4wk": coh["city_sum_yhat_4wk"],
+                         "gap_orders": coh["gap_orders"]},
+                    ])
+                    st.dataframe(coh_summary, hide_index=True, width="stretch")
+                    if coh.get("weekly"):
+                        st.dataframe(pd.DataFrame(coh["weekly"]), hide_index=True, width="stretch")
             with st.expander("4-week summary by series"):
                 st.dataframe(fw[["series", "model", "yhat_4wk", "lo80_4wk", "hi80_4wk", "lo95_4wk", "hi95_4wk",
                                  "last_4wk_actual", "vs_last_4wk_pct"]],
                              hide_index=True, width="stretch")
+                st.caption("Rows are fitted independently per series; see the coherence diagnostic for the "
+                           "bottom-up city sum versus the aggregate Total model.")
             with st.expander("Daily forecast preview"):
                 st.dataframe(fcf[fcf["series"].isin(["Total", "Bengaluru", "Hyderabad"])].head(28),
                              hide_index=True, width="stretch", height=250)
+            st.download_button(
+                "Download 4-week forecast CSV",
+                data=fcf.to_csv(index=False).encode("utf-8"),
+                file_name="zippto_night_forecast_weeks17-20.csv",
+                mime="text/csv",
+                key="forecast_download",
+                help=f"Full {len(fcf)} rows: 5 series × 28 daily forecast horizons.",
+            )
         with right:
             with st.container(border=True, key="card_model_benchmark"):
                 st.markdown("**Model benchmark**")
@@ -1509,24 +1741,61 @@ with tabs[2]:
                 f"95% PI → {100*c['backtest_coverage_95']:.1f}%.\n"
                 "- Night demand is flat and low-seasonality; a 14-day moving average is a strong baseline."
             )
+    else:
+        st.info("Forecast artifacts are unavailable. Run `python -m nightowl.forecast` to generate them.")
 
 # Tab 4: Ask the Data (NL-to-SQL)
 with tabs[3]:
-    st.subheader("Natural-language SQL explorer")
-    st.caption("Ask a plain-English question and get one read-only DuckDB query, a result preview and a chart. "
+    st.markdown(f"### Natural-language SQL explorer &nbsp; {scope_badge('unfiltered')}", unsafe_allow_html=True)
+    st.caption("Not filtered by sidebar; queries run against the read-only DuckDB sandbox with a row cap. "
                f"Active key source: {key_source}. Without a key, gold-set questions return reference SQL.")
     con = get_con()
+    nl = load_json("results/nl2sql.json")
     sample = pd.DataFrame([{"id": g["id"], "kind": g["kind"], "question": g["question"]}
                            for g in nl2sql_mod.load_gold_expected(con)])
     if sample.empty:
         sample = pd.DataFrame(columns=["id", "kind", "question"])
 
     if nl:
-        with st.expander(f"Last benchmark run — {nl.get('mode')} · {nl.get('model')} · "
-                         f"exact match {nl.get('exact_match_rate_pct')}%", expanded=False):
-            st.dataframe(pd.DataFrame(nl["results"])[["id", "kind", "exec_ok", "matched", "attempts", "latency_ms",
-                                                       "question"]],
+        secret_values = tuple(sorted({v for v in (active_key, server_key) if v}))
+        issues = benchmark_issues(nl, secret_values=secret_values)
+        if issues:
+            st.warning("Benchmark payload validation warning: " + "; ".join(issues))
+        summary = benchmark_summary(nl) or {}
+        mode_label = summary.get("mode") or "unknown mode"
+        if str(mode_label).upper().startswith("SELFTEST"):
+            st.info("Benchmark artifact is a harness self-test, not a live Gemini run. "
+                    "Run `python -m nightowl.nl2sql` with an API key for a live benchmark.")
+        st.markdown(
+            f"**Latest benchmark scorecard** &nbsp; {scope_badge('canonical')}  \n"
+            f"<span style='color:#475569;font-size:.85rem'>{html_escape(str(mode_label))} · "
+            f"{html_escape(str(summary.get('model', '')))} · "
+            f"{html_escape(str(summary.get('timestamp_utc', '')))}</span>",
+            unsafe_allow_html=True,
+        )
+
+        def _rate_text(v) -> str:
+            return f"{float(v):.1f}%" if v is not None else "—"
+
+        s1, s2, s3, s4, s5 = st.columns(5)
+        s1.metric("Execution success", _rate_text(summary.get("execution_success_rate_pct")),
+                  help=f"{summary.get('n_questions', 0)} gold questions executed in the read-only sandbox.")
+        s2.metric("Exact match", _rate_text(summary.get("exact_match_rate_pct")),
+                  help="All gold questions: alias-aware, row-order-insensitive exact match.")
+        s3.metric("Official Q1–Q12", _rate_text(summary.get("official_12_match_rate_pct")))
+        s4.metric("Adversarial", _rate_text(summary.get("adversarial_match_rate_pct")))
+        lat = summary.get("mean_latency_ms")
+        s5.metric("Mean latency", f"{float(lat):,.0f} ms" if lat is not None else "—")
+        nl_df = pd.DataFrame(nl.get("results") or [])
+        with st.expander(f"Per-question benchmark results · {summary.get('n_questions', len(nl_df))} questions",
+                         expanded=False):
+            show_cols = [c for c in ("id", "kind", "exec_ok", "matched", "attempts", "latency_ms", "question")
+                         if c in nl_df.columns]
+            st.dataframe(nl_df[show_cols] if show_cols else nl_df,
                          hide_index=True, width="stretch")
+    else:
+        st.info("No live benchmark shipped; run `python -m nightowl.nl2sql` with GEMINI_API_KEY / "
+                "GOOGLE_API_KEY to generate `results/nl2sql.json` and `reports/nl2sql.md`.")
 
     api_key = active_key
 
@@ -1545,7 +1814,9 @@ with tabs[3]:
         if picked and picked != st.session_state.get("_applied_quick_pick"):
             st.session_state["ask_question_input"] = quick_picks[picked]
             st.session_state["_applied_quick_pick"] = picked
-            st.session_state["nl_answer"] = answer_question(quick_picks[picked], api_key, con)
+            ans = answer_question(quick_picks[picked], api_key, con, server_model)
+            st.session_state["nl_answer"] = ans
+            _remember_nl_answer(ans)
         st.caption("Pick a quick question to run immediately, or type your own below and press Ask.")
         with st.form("ask_form"):
             q = st.text_input("Your question", key="ask_question_input",
@@ -1558,7 +1829,11 @@ with tabs[3]:
             if not question:
                 st.warning("Type a question first.")
             else:
-                st.session_state["nl_answer"] = answer_question(question, api_key, con)
+                ans = answer_question(question, api_key, con, server_model)
+                st.session_state["nl_answer"] = ans
+                _remember_nl_answer(ans)
+        st.caption(f"Sandbox: read-only DuckDB `SELECT` with a {nl2sql_mod.ROW_CAP:,}-row cap; "
+                   "sidebar filters do not apply.")
 
     a = st.session_state.get("nl_answer")
     if a:
@@ -1600,3 +1875,17 @@ with tabs[3]:
             if a.get("sql"):
                 with st.expander("View SQL query", expanded=False):
                     st.code(a["sql"], language="sql")
+
+    hist = st.session_state.get("nl_history") or []
+    if hist:
+        with st.container(border=True, key="card_nl_history"):
+            hh_l, hh_r = st.columns([4, 1], vertical_alignment="bottom")
+            hh_l.markdown(f"**Session history** · last {len(hist)} question(s)")
+            hh_r.button("Clear history", key="clear_nl_history", on_click=clear_nl_history)
+            for idx, h in enumerate(reversed(hist)):
+                title = f"{h.get('question', '')} · {h.get('note', '')}"[:160]
+                with st.expander(title, expanded=False):
+                    if h.get("sql"):
+                        st.code(h["sql"], language="sql")
+                    if h.get("rows"):
+                        st.dataframe(pd.DataFrame(h["rows"]), hide_index=True, width="stretch")

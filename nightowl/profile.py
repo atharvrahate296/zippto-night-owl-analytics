@@ -93,6 +93,19 @@ def profile() -> dict:
     o["refund_delivery_fee_all_zero"] = bool((refunded["delivery_fee"] == 0).all())
     o["refund_delivered_minutes_null"] = int(refunded["delivered_minutes"].isna().sum())
 
+    # Hour-of-day source coverage: all raw timestamps + delivered-only (04-06 gap check)
+    raw_hour_counts = ts.dt.hour.value_counts().reindex(range(24), fill_value=0)
+    del_hour_counts = ts[orders["status"] == "DELIVERED"].dt.hour.value_counts().reindex(range(24), fill_value=0)
+    o["rows_by_hour"] = {str(h): int(raw_hour_counts[h]) for h in range(24)}
+    o["rows_by_hour_delivered"] = {str(h): int(del_hour_counts[h]) for h in range(24)}
+    o["hours_present"] = [int(h) for h in range(24) if raw_hour_counts[h] > 0]
+    o["hours_missing"] = [int(h) for h in range(24) if del_hour_counts[h] == 0]
+    o["hours_missing_delivered"] = [int(h) for h in range(24) if del_hour_counts[h] == 0]
+    o["coverage_note"] = (
+        "Raw timestamps at 04:00-05:59 IST occur only on REFUNDED rows (913 postings); zero DELIVERED raw "
+        "orders fall in hours 4-5, and refund rows inherit parent time during cleaning, so clean rows at "
+        "hours 4-5 are also zero. This is a source coverage gap, not zero demand.")
+
     # Compare refund timestamp/city/hour with the parent order
     par_mask = orders["order_id"].isin(set(parents))
     parent_ts: dict = {}

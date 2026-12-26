@@ -1049,5 +1049,49 @@
       "last_week_actual": 585.0,
       "vs_last_4wk_pct": -1.42
     }
-  ]
+  ],
+  "coherence": {
+    "method": "Independent model selected per series; aggregate Total is not constrained to equal the city sum.",
+    "total_yhat_4wk": 14210.0,
+    "city_sum_yhat_4wk": 14349.49,
+    "gap_orders": -139.49,
+    "gap_pct_of_total": -0.98,
+    "selected_model_per_series": {
+      "Bengaluru": "Ridge",
+      "Gurugram": "LightGBM",
+      "Hyderabad": "MA14",
+      "Mumbai": "LightGBM",
+      "Total": "MA14"
+    },
+    "weekly": [
+      {
+        "week": 17,
+        "total_yhat_orders": 3552.5,
+        "city_sum_yhat_orders": 3609.7,
+        "gap_orders": -57.2,
+        "gap_pct_of_total": -1.61
+      },
+      {
+        "week": 18,
+        "total_yhat_orders": 3552.5,
+        "city_sum_yhat_orders": 3584.6,
+        "gap_orders": -32.1,
+        "gap_pct_of_total": -0.9
+      },
+      {
+        "week": 19,
+        "total_yhat_orders": 3552.5,
+        "city_sum_yhat_orders": 3575.9,
+        "gap_orders": -23.4,
+        "gap_pct_of_total": -0.66
+      },
+      {
+        "week": 20,
+        "total_yhat_orders": 3552.5,
+        "city_sum_yhat_orders": 3579.2,
+        "gap_orders": -26.7,
+        "gap_pct_of_total": -0.75
+      }
+    ]
+  }
 }

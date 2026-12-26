@@ -187,9 +187,31 @@ def py_answers() -> dict[int, pd.DataFrame]:
     return out
 
 
+REQUIRED_VIEWS = frozenset({
+    "stores", "customers", "experiment_assignment", "riders", "cost_rider_by_hour",
+    "cost_sheet", "store_night_spine", "v_margin_lines", "q12_lift",
+    *(f"q{i:02d}" for i in range(1, 13)),
+})
+
+
+def ensure_views(con, *, force: bool = False) -> None:
+    """Create dimension + business-question views if missing (e.g. fresh deploy build).
+
+    Uses repository-absolute raw paths so the stored views work regardless of the
+    process working directory (important on hosted Streamlit).
+    """
+    existing = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if not force and REQUIRED_VIEWS <= existing:
+        return
+    from .clean import create_dim_views
+    create_dim_views(con)
+    sql_text = (SQL_DIR / "business_questions.sql").read_text(encoding="utf-8")
+    sql_text = sql_text.replace("'data/raw/", f"'{RAW_DIR.as_posix()}/")
+    con.execute(sql_text)
+
+
 def sql_answers(con) -> dict:
-    os.chdir(ROOT)
-    con.execute((SQL_DIR / "business_questions.sql").read_text())
+    ensure_views(con, force=True)
     res: dict = {}
     for i in range(1, 13):
         res[i] = con.execute(f"SELECT * FROM q{i:02d}").df()
@@ -370,6 +392,10 @@ def main() -> None:
         if i == 12:
             md += [f"**Lift:** +{lift:.2f}% (`free_delivery` vs `control`, ITT — denominator = all 42,000 assigned users)", ""]
         md += [md_table(sql[i]), "", "```sql", sql_body(sql_text, view), "```", ""]
+        if i == 6:
+            md += ["_Refund treatment (Q6/Q7): the margin numerator includes attributed refund revenue (negative, "
+                   "inheriting the parent order's time); the denominator is delivered orders only. A delivered-only "
+                   "sensitivity is in [`reports/economics.md`](economics.md) §E._", ""]
         if i == 12:
             md += ["```sql", sql_body(sql_text, "q12_lift"), "```", ""]
     (REPORTS / "answer_table.md").write_text("\n".join(md), encoding="utf-8")

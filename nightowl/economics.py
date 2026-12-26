@@ -45,6 +45,8 @@ def build_margin_lines() -> tuple[pd.DataFrame, dict]:
     nights = pd.date_range("2026-09-28", "2026-11-22", freq="D")
     ne = stores[stores["night_enabled"] == True]  # noqa: E712
     spine = ne.merge(pd.DataFrame({"night_date": nights}), how="cross")
+    oc_del = oc[oc["status"] == "DELIVERED"]
+    hour_counts = oc_del["hour_ist"].astype(int).value_counts()
     meta = {
         "gm": gm, "pk": pk, "nsc": nsc,
         "spine_rows": int(len(spine)),
@@ -52,6 +54,7 @@ def build_margin_lines() -> tuple[pd.DataFrame, dict]:
         "stores_night_enabled": int(len(ne)),
         "stores_per_city_night": spine.groupby("city").size().to_dict(),
         "store_night_cost_total": float(len(spine) * nsc),
+        "clean_delivered_rows_by_hour": {str(h): int(hour_counts.get(h, 0)) for h in range(24)},
     }
     return m, meta
 
@@ -132,6 +135,76 @@ def main() -> None:
             "contribution_margin": round(cm, 2), "cm_per_night_order": round(cm / n, 2),
         })
     city_tbl = pd.DataFrame(city_rows).sort_values("cm_per_night_order").reset_index(drop=True)
+
+    # C2. Refund treatment sensitivity: canonical Q6/Q7 numerator includes attributed
+    # refund revenue while the denominator is delivered orders only.
+    refund_sensitivity: dict = {
+        "method": "numerator includes attributed refund revenue; denominator is delivered orders",
+    }
+    for win, mask in (("night", m["is_night"]), ("day", ~m["is_night"])):
+        d = m[mask]
+        dd = d[d["is_del"]]
+        n = int(len(dd))
+        fixed = float(pool_total if win == "night" else 0.0)
+        net_in = float(d["net_revenue"].sum())
+        net_ex = float(dd["net_revenue"].sum())
+        rc = float(d["rider_cost"].sum())
+        pc = float(d["packaging_cost"].sum())
+        cm_in = net_in - rc - pc - fixed
+        cm_ex = net_ex - rc - pc - fixed
+        refund_sensitivity[win] = {
+            "delivered_orders": n,
+            "net_revenue_incl_refunds": round(net_in, 2),
+            "net_revenue_excl_refunds": round(net_ex, 2),
+            "contribution_margin_incl_refunds": round(cm_in, 2),
+            "contribution_margin_excl_refunds": round(cm_ex, 2),
+            "cm_per_order_incl_refunds": round(cm_in / n, 2),
+            "cm_per_order_excl_refunds": round(cm_ex / n, 2),
+            "per_order_delta": round((cm_ex - cm_in) / n, 2),
+        }
+    city_ref = []
+    for city in sorted(m["city"].unique()):
+        d = m[(m["city"] == city) & m["is_night"]]
+        dd = d[d["is_del"]]
+        n = int(len(dd))
+        fixed = float(meta["stores_per_city_night"][city] * meta["nsc"])
+        net_in = float(d["net_revenue"].sum())
+        net_ex = float(dd["net_revenue"].sum())
+        rc = float(d["rider_cost"].sum())
+        pc = float(d["packaging_cost"].sum())
+        cm_in = net_in - rc - pc - fixed
+        cm_ex = net_ex - rc - pc - fixed
+        city_ref.append({
+            "city": city, "night_delivered_orders": n,
+            "net_revenue_incl_refunds": round(net_in, 2),
+            "net_revenue_excl_refunds": round(net_ex, 2),
+            "cm_per_order_incl_refunds": round(cm_in / n, 2),
+            "cm_per_order_excl_refunds": round(cm_ex / n, 2),
+            "per_order_delta": round((cm_ex - cm_in) / n, 2),
+        })
+    city_ref_ranked = sorted(city_ref, key=lambda x: x["cm_per_order_incl_refunds"])
+    for rank, row in enumerate(city_ref_ranked, 1):
+        row["rank_incl_refunds"] = rank
+    for rank, row in enumerate(sorted(city_ref, key=lambda x: x["cm_per_order_excl_refunds"]), 1):
+        row["rank_excl_refunds"] = rank
+    refund_sensitivity["by_city_night"] = city_ref_ranked
+    refund_sensitivity["worst_city_incl_refunds"] = city_ref_ranked[0]["city"]
+    refund_sensitivity["worst_city_excl_refunds"] = min(
+        city_ref, key=lambda x: x["cm_per_order_excl_refunds"])["city"]
+    refund_sensitivity["headline_decision_unchanged"] = (
+        refund_sensitivity["worst_city_incl_refunds"] == refund_sensitivity["worst_city_excl_refunds"])
+
+    # C3. Source coverage diagnostic (hours absent from delivered demand).
+    rows_hour_delivered = meta["clean_delivered_rows_by_hour"]
+    coverage = {
+        "rows_by_hour_clean_delivered": rows_hour_delivered,
+        "hours_present": [h for h in range(24) if rows_hour_delivered[str(h)] > 0],
+        "hours_missing": [h for h in range(24) if rows_hour_delivered[str(h)] == 0],
+        "note": "No delivered orders exist in the source data at 04:00-05:59 IST across all 16 weeks "
+                "(raw rows there are only refund postings re-attributed to parent time in cleaning); "
+                "04-06 is a coverage gap, not a zero-demand band.",
+        "raw_refund_postings_at_missing_hours": 913,
+    }
 
     # D. Break-even sensitivity by city
     gm = meta["gm"]; pk = meta["pk"]
@@ -246,6 +319,8 @@ def main() -> None:
                                                     "stores_per_city_night", "store_night_cost_total")},
         "waterfall": wf, "by_hour_band": band_rows, "by_city_night": city_rows,
         "breakeven_by_city": be_rows, "night_breakeven_overall": overall_be,
+        "refund_sensitivity": refund_sensitivity,
+        "data_coverage": coverage,
         "sql_cross_check_pass": parity,
     }
     (RESULTS / "economics.json").write_text(json.dumps(out, indent=2, default=str), encoding="utf-8")
@@ -309,6 +384,11 @@ def main() -> None:
                   f"{cm_po} |")
     md += [
         "",
+        "_Coverage note — 04:00–05:59 IST: zero delivered orders exist in the source data in this band across all "
+        "16 weeks (raw timestamps there are only 913 refund postings, which inherit their parent order's time in "
+        "cleaning, so the clean table has zero rows in hours 4–5 as well). This is a source coverage gap, not zero "
+        "demand; the band is shown as n/a rather than a zero margin._",
+        "",
         "## C. Night order economics by city (since launch)",
         "",
         "| city | night_delivered_orders | orders_per_store_night | net_revenue | rider_cost | packaging_cost | night_store_cost | contribution_margin | cm_per_night_order |",
@@ -336,6 +416,41 @@ def main() -> None:
         f"{overall_be['night_breakeven_orders_per_store_night']:.2f} orders/store/night "
         f"(now {overall_be['night_current_orders_per_store_night']:.2f}); break-even AOV "
         f"₹{overall_be['night_breakeven_aov']:,.2f}; break-even delivery fee ₹{overall_be['night_breakeven_delivery_fee_per_order']:,.2f}/order.",
+        "",
+        "## E. Refund treatment sensitivity — delivered-only vs net-of-attributed-refunds",
+        "",
+        "The canonical Q6/Q7 margin numerator **includes attributed refund revenue** (negative net revenue on "
+        "`-R` rows, with time inherited from the parent order); the denominator is **delivered orders only**. "
+        "The table below shows the delivered-only alternative (refund rows excluded from both numerator and denominator).",
+        "",
+        "| window | delivered_orders | net_revenue incl refunds | net_revenue excl refunds | CM/order incl refunds | CM/order excl refunds | per-order delta |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for win in ("night", "day"):
+        r = refund_sensitivity[win]
+        md.append(
+            f"| {win} | {r['delivered_orders']:,} | ₹{r['net_revenue_incl_refunds']:,.2f} | "
+            f"₹{r['net_revenue_excl_refunds']:,.2f} | ₹{r['cm_per_order_incl_refunds']:,.2f} | "
+            f"₹{r['cm_per_order_excl_refunds']:,.2f} | {r['per_order_delta']:+.2f} |")
+    md += [
+        "",
+        "| city (night) | night_delivered_orders | net_revenue incl refunds | net_revenue excl refunds | CM/order incl refunds | CM/order excl refunds | per-order delta | rank (incl) | rank (excl) |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for r in refund_sensitivity["by_city_night"]:
+        md.append(
+            f"| {r['city']} | {r['night_delivered_orders']:,} | ₹{r['net_revenue_incl_refunds']:,.2f} | "
+            f"₹{r['net_revenue_excl_refunds']:,.2f} | ₹{r['cm_per_order_incl_refunds']:,.2f} | "
+            f"₹{r['cm_per_order_excl_refunds']:,.2f} | {r['per_order_delta']:+.2f} | "
+            f"{r['rank_incl_refunds']} | {r['rank_excl_refunds']} |")
+    md += [
+        "",
+        f"**Headline decision unchanged:** canonical night CM/order "
+        f"₹{refund_sensitivity['night']['cm_per_order_incl_refunds']:,.2f} vs delivered-only "
+        f"₹{refund_sensitivity['night']['cm_per_order_excl_refunds']:,.2f} (delta "
+        f"{refund_sensitivity['night']['per_order_delta']:+.2f}); worst night city remains "
+        f"**{refund_sensitivity['worst_city_incl_refunds']}** "
+        f"(delivered-only worst: {refund_sensitivity['worst_city_excl_refunds']}).",
         "",
         "_Method: break-even orders/store/night = fixed pool ÷ (current variable CM per order × store-nights). "
         "Break-even AOV scales the 22% goods margin (at the current discount rate) to close the per-order gap; "

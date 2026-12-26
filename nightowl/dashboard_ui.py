@@ -5,9 +5,10 @@ unit-tested. Run tests: python -m pytest -q tests/test_project.py
 """
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
-from typing import Mapping
+from typing import Any, Mapping
 
 import pandas as pd
 
@@ -20,6 +21,28 @@ HOUR_BANDS: dict[str, str | None] = {
     "06:00-21:59 Day": "06-22",
     "22:00-23:59": "22-24",
 }
+COVERAGE_GAP_BAND = "04-06"
+COVERAGE_GAP_MESSAGE = (
+    "No orders exist in the source data for 04:00–05:59 IST across all 16 weeks "
+    "(coverage gap, not zero demand)."
+)
+COVERAGE_GAP_OPTION_HELP = (
+    "04:00–05:59 IST has zero delivered orders in the source data across all 16 weeks — "
+    "a coverage gap, not zero demand."
+)
+VARIABLE_CM_HELP = (
+    "Net revenue after discounts and attributed refunds, minus rider and packaging cost "
+    "per delivered order. The fixed night-store pool is excluded."
+)
+FULLY_LOADED_CM_HELP = (
+    "Net revenue after discounts and attributed refunds, minus rider, packaging, and the "
+    "slice's fixed night-store pool. Day-only bands exclude the night pool."
+)
+SCOPE_LABELS: dict[str, str] = {
+    "live": "LIVE SLICE",
+    "canonical": "CANONICAL FULL-SAMPLE",
+}
+KNOWN_BENCHMARK_KINDS = {"official", "adversarial"}
 
 QUESTION_TITLES: dict[str, str] = {
     "q01": "Delivered orders",
@@ -120,6 +143,24 @@ def resolve_server_api_key(environ: Mapping[str, str], secrets: Mapping | None =
     return None
 
 
+def resolve_server_model(environ: Mapping[str, str], secrets: Mapping | None = None) -> str | None:
+    """Optional server model override from environment, then Streamlit secrets."""
+    names = ("GEMINI_MODEL",)
+    for name in names:
+        value = (environ.get(name) or "").strip()
+        if value:
+            return value
+    if secrets is not None:
+        for name in names:
+            try:
+                value = secrets.get(name)
+            except Exception:  # noqa: BLE001 - Streamlit secrets backend may be absent
+                value = None
+            if value and str(value).strip():
+                return str(value).strip()
+    return None
+
+
 def resolve_api_key(user_key: str | None, server_key: str | None) -> tuple[str | None, str]:
     """Pick a session key over the server default and label the active source."""
     own = (user_key or "").strip()
@@ -168,6 +209,121 @@ def question_sql_map(sql_path: Path) -> dict[str, str]:
 def filter_summary(city: str, weeks: tuple[int, int], band_label: str, group: str) -> str:
     """One-line description of the active live filters."""
     return f"City: {city} · Weeks: {weeks[0]}–{weeks[1]} · {band_label} · Group: {group}"
+
+
+def scope_badge(kind: str) -> str:
+    """Render an inline badge distinguishing live slices from canonical full-sample views."""
+    key = str(kind).strip().lower()
+    label = SCOPE_LABELS.get(key, str(kind).upper())
+    if key == "live":
+        bg, fg, border = "#EBF1F8", "#2E5280", "#C8D9EC"
+    else:
+        bg, fg, border = "#F1F5F9", "#475569", "#CBD5E1"
+    return (
+        f"<span style='display:inline-block;background:{bg};color:{fg};border:1px solid {border};"
+        "border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.04em;"
+        f"padding:.12rem .5rem;vertical-align:middle'>{label}</span>"
+    )
+
+
+def clamped_weeks(lo: float | None, hi: float | None, min_week: int = 9, max_week: int = 16) -> tuple[int, int]:
+    """Clamp a brushed week range to the launch window and return integer bounds."""
+    if lo is None or hi is None:
+        return (min_week, max_week)
+    a, b = float(lo), float(hi)
+    if not (math.isfinite(a) and math.isfinite(b)):
+        return (min_week, max_week)
+    if a > b:
+        a, b = b, a
+    lo_i = max(min_week, min(max_week, int(round(a))))
+    hi_i = max(min_week, min(max_week, int(round(b))))
+    if hi_i < lo_i:
+        lo_i, hi_i = hi_i, lo_i
+    return (lo_i, hi_i)
+
+
+def brushed_weeks(event, name: str = "brush") -> tuple[float, float] | None:
+    """Best-effort extraction of the brushed week range from a Streamlit Altair event."""
+    try:
+        data = event.selection if hasattr(event, "selection") else event.get("selection")
+        if not data:
+            return None
+        node = data.get(name, data) if isinstance(data, dict) else None
+        if not isinstance(node, dict):
+            return None
+        for key in ("week_num", "week_num:O", "week"):
+            val = node.get(key)
+            if isinstance(val, (list, tuple)) and len(val) == 2:
+                lo, hi = float(val[0]), float(val[1])
+                return (min(lo, hi), max(lo, hi))
+    except Exception:  # noqa: BLE001 - selection payload is UI-only
+        return None
+    return None
+
+
+def selected_city(event, name: str = "city_pick") -> str | None:
+    """Extract the clicked city from an Altair point-selection event."""
+    try:
+        data = event.selection if hasattr(event, "selection") else event.get("selection")
+        if not isinstance(data, Mapping) or not data:
+            return None
+        node = data.get(name)
+        if node is None:
+            node = next((v for v in data.values() if isinstance(v, Mapping) and "city" in v), None)
+        if isinstance(node, Mapping):
+            val = node.get("city")
+            if isinstance(val, Mapping):
+                val = val.get("city")
+            if isinstance(val, (list, tuple)):
+                val = val[0] if val else None
+            return str(val) if val else None
+        if isinstance(node, str):
+            return node or None
+    except Exception:  # noqa: BLE001 - selection payload is UI-only
+        return None
+    return None
+
+
+def coverage_gap_notice(band: str | None, delivered_orders: int | None) -> str | None:
+    """Return an explicit coverage-gap warning for the empty 04:00-05:59 band."""
+    if band == COVERAGE_GAP_BAND and not int(delivered_orders or 0):
+        return COVERAGE_GAP_MESSAGE
+    return None
+
+
+def benchmark_summary(benchmark: Mapping | None) -> dict[str, Any] | None:
+    """Normalise the optional live NL-to-SQL benchmark payload for the dashboard scorecard."""
+    if not benchmark:
+        return None
+    results = benchmark.get("results") or []
+    return {
+        "mode": benchmark.get("mode", ""),
+        "model": benchmark.get("model", ""),
+        "timestamp_utc": benchmark.get("timestamp_utc", ""),
+        "n_questions": int(benchmark.get("n_questions", len(results)) or 0),
+        "execution_success_rate_pct": benchmark.get("execution_success_rate_pct"),
+        "exact_match_rate_pct": benchmark.get("exact_match_rate_pct"),
+        "official_12_match_rate_pct": benchmark.get("official_12_match_rate_pct"),
+        "adversarial_match_rate_pct": benchmark.get("adversarial_match_rate_pct"),
+        "mean_latency_ms": benchmark.get("mean_latency_ms"),
+    }
+
+
+def benchmark_issues(benchmark: Mapping | None, secret_values: tuple[str, ...] = ()) -> list[str]:
+    """Validate a benchmark payload for known kinds/statuses and accidental secret leakage."""
+    if not benchmark:
+        return []
+    issues: list[str] = []
+    for r in benchmark.get("results", []):
+        if r.get("kind") not in KNOWN_BENCHMARK_KINDS:
+            issues.append(f"unknown kind: {r.get('kind')!r}")
+        if not isinstance(r.get("exec_ok"), bool) or not isinstance(r.get("matched"), bool):
+            issues.append(f"non-boolean status for {r.get('id')!r}")
+    raw = str(benchmark)
+    for secret in secret_values:
+        if secret and secret in raw:
+            issues.append("benchmark payload leaks a configured secret")
+    return issues
 
 
 def waterfall_steps(window: Mapping) -> list[dict]:

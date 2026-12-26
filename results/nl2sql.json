@@ -1,0 +1,454 @@
+{
+  "mode": "LIVE Gemini",
+  "model": "gemini-3.5-flash-lite",
+  "timestamp_utc": "2026-12-26T15:36:50+00:00",
+  "n_questions": 15,
+  "execution_success_rate_pct": 100.0,
+  "exact_match_rate_pct": 100.0,
+  "official_12_match_rate_pct": 100.0,
+  "adversarial_match_rate_pct": 100.0,
+  "official_12_exec_rate_pct": 100.0,
+  "mean_latency_ms": 8126.9,
+  "median_latency_ms": 3009.5,
+  "retries_used": 3,
+  "results": [
+    {
+      "id": "Q1",
+      "kind": "official",
+      "question": "How many delivered orders are there after cleaning (all 16 weeks)?",
+      "sql": "SELECT COUNT(*) AS delivered_orders FROM orders_clean WHERE status = 'DELIVERED'",
+      "explanation": "Counts the total number of delivered orders in the cleaned orders table.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 9578.0,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "delivered_orders": 316981
+        }
+      ],
+      "got_preview": [
+        {
+          "delivered_orders": 316981
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "kind": "official",
+      "question": "What is the net GMV (GMV minus refunds) by city since launch? Rank the cities.",
+      "sql": "SELECT city, SUM(gmv) AS net_gmv FROM orders_clean WHERE is_since_launch = TRUE AND status IN ('DELIVERED', 'REFUNDED') GROUP BY city ORDER BY net_gmv DESC",
+      "explanation": "Calculates net GMV by city since launch for delivered and refunded orders and ranks them in descending order.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 1385.2,
+      "rows_returned": 4,
+      "expected_preview": [
+        {
+          "city": "Bengaluru",
+          "net_gmv": 32123771.74
+        },
+        {
+          "city": "Mumbai",
+          "net_gmv": 29164027.49
+        },
+        {
+          "city": "Gurugram",
+          "net_gmv": 17017372.66
+        }
+      ],
+      "got_preview": [
+        {
+          "city": "Bengaluru",
+          "net_gmv": 32123771.740000065
+        },
+        {
+          "city": "Mumbai",
+          "net_gmv": 29164027.48999998
+        },
+        {
+          "city": "Gurugram",
+          "net_gmv": 17017372.660000023
+        }
+      ]
+    },
+    {
+      "id": "Q3",
+      "kind": "official",
+      "question": "What share of orders since launch are night orders (%)?",
+      "sql": "SELECT ROUND(100.0 * SUM(CASE WHEN is_night THEN 1 ELSE 0 END) / COUNT(*), 2) AS night_order_share_pct FROM orders_clean WHERE is_since_launch = TRUE AND status = 'DELIVERED'",
+      "explanation": "Calculates the percentage of delivered orders since launch that occurred during the night window (00:00-03:59 IST).",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 2259.4,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "night_order_share_pct": 16.89
+        }
+      ],
+      "got_preview": [
+        {
+          "night_order_share_pct": 16.89
+        }
+      ]
+    },
+    {
+      "id": "Q4",
+      "kind": "official",
+      "question": "What is the average order value (GMV) of night orders and of day orders since launch?",
+      "sql": "SELECT CASE WHEN is_night THEN 'night' else 'day' END AS order_window, AVG(gmv) AS aov_gmv FROM orders_clean WHERE is_since_launch AND status = 'DELIVERED' GROUP BY is_night ORDER BY is_night DESC",
+      "explanation": "Calculates the average order value (AOV) of delivered orders since launch, split by day and night windows.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 1689.7,
+      "rows_returned": 2,
+      "expected_preview": [
+        {
+          "order_window": "day",
+          "aov_gmv": 575.3
+        },
+        {
+          "order_window": "night",
+          "aov_gmv": 475.08
+        }
+      ],
+      "got_preview": [
+        {
+          "order_window": "night",
+          "aov_gmv": 475.07597246361973
+        },
+        {
+          "order_window": "day",
+          "aov_gmv": 575.3007707278555
+        }
+      ]
+    },
+    {
+      "id": "Q5",
+      "kind": "official",
+      "question": "What is the on-time % (delivered within the promised minutes) for night and for day orders since launch?",
+      "sql": "SELECT CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window, ROUND(100.0 * AVG(CASE WHEN is_on_time THEN 1.0 ELSE 0.0 END), 2) AS on_time_pct FROM orders_clean WHERE is_since_launch = TRUE AND status = 'DELIVERED' GROUP BY is_night ORDER BY order_window DESC",
+      "explanation": "Calculates the percentage of delivered orders arriving on time separately for day and night windows since launch.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 3009.5,
+      "rows_returned": 2,
+      "expected_preview": [
+        {
+          "order_window": "day",
+          "on_time_pct": 66.58
+        },
+        {
+          "order_window": "night",
+          "on_time_pct": 80.31
+        }
+      ],
+      "got_preview": [
+        {
+          "order_window": "night",
+          "on_time_pct": 80.31
+        },
+        {
+          "order_window": "day",
+          "on_time_pct": 66.58
+        }
+      ]
+    },
+    {
+      "id": "Q6",
+      "kind": "official",
+      "question": "What is the contribution margin per order for night and for day orders since launch (net revenue after discounts, minus rider cost, packaging and night store cost, including store-nights with no orders)?",
+      "sql": "WITH margin_agg AS (SELECT CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window, SUM(net_revenue) AS net_revenue, SUM(rider_cost) AS rider_cost, SUM(packaging_cost) AS packaging_cost FROM v_margin_lines GROUP BY 1), delivered_agg AS (SELECT CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window, COUNT(*) AS delivered_orders FROM orders_clean WHERE is_since_launch = TRUE AND status = 'DELIVERED' GROUP BY 1), store_nights_agg AS (SELECT 'night' AS order_window, (SELECT COUNT(*) FROM store_night_spine) AS store_nights UNION ALL SELECT 'day' AS order_window, 0 AS store_nights), cost_calc AS (SELECT night_store_cost_per_store_per_night_inr FROM cost_sheet) SELECT d.order_window, ROUND((COALESCE(m.net_revenue, 0) - COALESCE(m.rider_cost, 0) - COALESCE(m.packaging_cost, 0) - (COALESCE(sn.store_nights, 0) * (SELECT night_store_cost_per_store_per_night_inr FROM cost_calc) * CASE WHEN d.order_window = 'night' THEN 1 ELSE 0 END)) / d.delivered_orders, 2) AS cm_per_order FROM delivered_agg d LEFT JOIN margin_agg m ON d.order_window = m.order_window LEFT JOIN store_nights_agg sn ON d.order_window = sn.order_window ORDER BY d.order_window DESC",
+      "explanation": "Calculates contribution margin per order for day and night windows since launch, correctly allocating the fixed night store cost pool without referencing non-existent columns.",
+      "attempts": 2,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 13232.8,
+      "rows_returned": 2,
+      "expected_preview": [
+        {
+          "order_window": "day",
+          "cm_per_order": 94.88
+        },
+        {
+          "order_window": "night",
+          "cm_per_order": -24.36
+        }
+      ],
+      "got_preview": [
+        {
+          "order_window": "night",
+          "cm_per_order": -24.36
+        },
+        {
+          "order_window": "day",
+          "cm_per_order": 94.88
+        }
+      ]
+    },
+    {
+      "id": "Q7",
+      "kind": "official",
+      "question": "Which city has the most negative contribution margin per night order?",
+      "sql": "WITH city_night_metrics AS (SELECT o.city, SUM(v.net_revenue - v.rider_cost - v.packaging_cost) AS total_variable_margin, COUNT(CASE WHEN v.status = 'DELIVERED' THEN 1 END) AS delivered_night_orders FROM v_margin_lines v JOIN orders_clean o ON v.order_id = o.order_id WHERE o.is_night = TRUE AND o.is_since_launch = TRUE GROUP BY o.city), city_fixed_costs AS (SELECT s.city, COUNT(*) * (SELECT night_store_cost_per_store_per_night_inr FROM cost_sheet) AS total_night_store_cost FROM store_night_spine s GROUP BY s.city) SELECT m.city, ROUND((m.total_variable_margin - f.total_night_store_cost) / m.delivered_night_orders, 2) AS cm_per_night_order FROM city_night_metrics m JOIN city_fixed_costs f ON m.city = f.city ORDER BY cm_per_night_order ASC LIMIT 1",
+      "explanation": "Calculate contribution margin per night order by city using v_margin_lines joined with orders_clean for night and launch filters, and subtract allocated fixed store costs from the cost sheet.",
+      "attempts": 2,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 6761.1,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "city": "Hyderabad",
+          "cm_per_night_order": -54.67
+        }
+      ],
+      "got_preview": [
+        {
+          "city": "Hyderabad",
+          "cm_per_night_order": -54.67
+        }
+      ]
+    },
+    {
+      "id": "Q8",
+      "kind": "official",
+      "question": "What is the night repeat rate: of customers with at least one night order since launch, what % placed 2 or more?",
+      "sql": "WITH customer_night_orders AS (SELECT customer_id, COUNT(*) AS night_orders FROM orders_clean WHERE is_since_launch = TRUE AND is_night = TRUE AND status = 'DELIVERED' GROUP BY customer_id), night_customers AS (SELECT COUNT(*) AS total_night_customers, SUM(CASE WHEN night_orders >= 2 THEN 1 ELSE 0 END) AS repeat_night_customers FROM customer_night_orders) SELECT ROUND(100.0 * repeat_night_customers / total_night_customers, 2) AS night_repeat_rate_pct FROM night_customers",
+      "explanation": "Calculates the percentage of customers with at least one delivered night order since launch who placed 2 or more.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 2895.2,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "night_repeat_rate_pct": 85.72
+        }
+      ],
+      "got_preview": [
+        {
+          "night_repeat_rate_pct": 85.72
+        }
+      ]
+    },
+    {
+      "id": "Q9",
+      "kind": "official",
+      "question": "What is the refund rate (refunded GMV as % of GMV) for night and for day orders since launch?",
+      "sql": "SELECT CASE WHEN is_night THEN 'night' ELSE 'day' END AS order_window, ROUND(100.0 * ABS(SUM(CASE WHEN status = 'REFUNDED' THEN gmv ELSE 0.0 END)) / SUM(CASE WHEN status = 'DELIVERED' THEN gmv ELSE 0.0 END), 2) AS refund_rate_pct FROM orders_clean WHERE is_since_launch = TRUE AND status IN ('DELIVERED', 'REFUNDED') GROUP BY is_night ORDER BY is_night DESC",
+      "explanation": "Calculates the refund rate as a percentage of delivered GMV for night and day orders since launch.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 2983.7,
+      "rows_returned": 2,
+      "expected_preview": [
+        {
+          "order_window": "day",
+          "refund_rate_pct": 1.81
+        },
+        {
+          "order_window": "night",
+          "refund_rate_pct": 2.72
+        }
+      ],
+      "got_preview": [
+        {
+          "order_window": "night",
+          "refund_rate_pct": 2.72
+        },
+        {
+          "order_window": "day",
+          "refund_rate_pct": 1.81
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "kind": "official",
+      "question": "How many duplicate order rows did you remove?",
+      "sql": "SELECT duplicate_order_rows_removed FROM q10",
+      "explanation": "Returns the pre-calculated number of duplicate order rows removed from the raw data using the q10 view.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 2886.4,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "duplicate_order_rows_removed": 3702
+        }
+      ],
+      "got_preview": [
+        {
+          "duplicate_order_rows_removed": 3702
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "kind": "official",
+      "question": "How many raw rows have timestamps stamped in UTC?",
+      "sql": "SELECT utc_stamped_raw_rows FROM q11",
+      "explanation": "Retrieve the pre-calculated count of raw rows with UTC timestamps from the q11 view.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 2331.2,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "utc_stamped_raw_rows": 102224
+        }
+      ],
+      "got_preview": [
+        {
+          "utc_stamped_raw_rows": 102224
+        }
+      ]
+    },
+    {
+      "id": "Q12",
+      "kind": "official",
+      "question": "Experiment: how many night orders per assigned user did the free-delivery group and the control group place since launch, and what is the % lift?",
+      "sql": "WITH user_night_orders AS (SELECT o.customer_id, COUNT(o.order_id) AS night_orders FROM orders_clean o WHERE o.is_night = TRUE AND o.is_since_launch = TRUE AND o.status = 'DELIVERED' GROUP BY o.customer_id), assigned_stats AS (SELECT e.experiment_group, COUNT(DISTINCT e.customer_id) AS assigned_users, COALESCE(SUM(u.night_orders), 0) AS night_orders FROM experiment_assignment e LEFT JOIN user_night_orders u ON e.customer_id = u.customer_id GROUP BY e.experiment_group) SELECT experiment_group, assigned_users, night_orders, ROUND(night_orders::DOUBLE / assigned_users, 4) AS night_orders_per_assigned_user FROM assigned_stats ORDER BY experiment_group DESC",
+      "explanation": "Fixed the CTE syntax error by adding SELECT before the column list inside the user_night_orders subquery.",
+      "attempts": 2,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 8051.4,
+      "rows_returned": 2,
+      "expected_preview": [
+        {
+          "experiment_group": "control",
+          "assigned_users": 20902,
+          "night_orders": 13589,
+          "night_orders_per_assigned_user": 0.6501
+        },
+        {
+          "experiment_group": "free_delivery",
+          "assigned_users": 21098,
+          "night_orders": 15754,
+          "night_orders_per_assigned_user": 0.7467
+        }
+      ],
+      "got_preview": [
+        {
+          "experiment_group": "free_delivery",
+          "assigned_users": 21098,
+          "night_orders": 15754.0,
+          "night_orders_per_assigned_user": 0.7467
+        },
+        {
+          "experiment_group": "control",
+          "assigned_users": 20902,
+          "night_orders": 13589.0,
+          "night_orders_per_assigned_user": 0.6501
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "adversarial",
+      "question": "How many night-enabled store-nights are in the cost-pool spine (16 stores x 56 nights), including any store-night with zero orders?",
+      "sql": "SELECT COUNT(*) AS store_nights FROM store_night_spine",
+      "explanation": "Count all rows in the store_night_spine view which represents the complete 16 night-enabled stores across 56 nights.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 17065.0,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "store_nights": 896
+        }
+      ],
+      "got_preview": [
+        {
+          "store_nights": 896
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "kind": "adversarial",
+      "question": "How many refunded (-R) order rows since launch are attributed to the night window (00:00-04:00 IST) after inheriting the parent order's timestamp?",
+      "sql": "SELECT COUNT(*) AS night_refund_rows FROM orders_clean WHERE status = 'REFUNDED' AND is_since_launch = TRUE AND is_night = TRUE",
+      "explanation": "Count the number of refunded order rows since launch that occurred in the night window based on the inherited parent timestamp.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 41830.3,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "night_refund_rows": 1357
+        }
+      ],
+      "got_preview": [
+        {
+          "night_refund_rows": 1357
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "kind": "adversarial",
+      "question": "How many cancelled orders were there since launch?",
+      "sql": "SELECT COUNT(*) AS cancelled_orders_since_launch FROM orders_clean WHERE status = 'CANCELLED' AND is_since_launch = TRUE",
+      "explanation": "Count the number of cancelled orders since launch from orders_clean.",
+      "attempts": 1,
+      "exec_ok": true,
+      "matched": true,
+      "match_msg": "ok",
+      "error": null,
+      "latency_ms": 5945.3,
+      "rows_returned": 1,
+      "expected_preview": [
+        {
+          "cancelled_orders_since_launch": 4937
+        }
+      ],
+      "got_preview": [
+        {
+          "cancelled_orders_since_launch": 4937
+        }
+      ]
+    }
+  ]
+}
