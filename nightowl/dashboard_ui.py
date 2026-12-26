@@ -216,13 +216,14 @@ def scope_badge(kind: str) -> str:
     key = str(kind).strip().lower()
     label = SCOPE_LABELS.get(key, str(kind).upper())
     if key == "live":
-        bg, fg, border = "#EBF1F8", "#2E5280", "#C8D9EC"
+        bg, fg, border = "#E7EEFF", "#1741A6", "#B9CCF8"
     else:
-        bg, fg, border = "#F1F5F9", "#475569", "#CBD5E1"
+        bg, fg, border = "#EEF2F7", "#334155", "#C8D4E3"
     return (
         f"<span style='display:inline-block;background:{bg};color:{fg};border:1px solid {border};"
-        "border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.04em;"
-        f"padding:.12rem .5rem;vertical-align:middle'>{label}</span>"
+        "border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.045em;"
+        "padding:.12rem .52rem;vertical-align:middle;white-space:nowrap'>"
+        f"{label}</span>"
     )
 
 

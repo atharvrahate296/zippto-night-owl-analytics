@@ -70,10 +70,10 @@ from nightowl.simulator import PRESETS, simulate_footprint  # noqa: E402
 
 st.set_page_config(page_title="Zippto Night Owl · Analytics", page_icon="🌙", layout="wide")
 
-NIGHT, DAY, POS, NEG, NEUTRAL = "#355C8C", "#D99B43", "#2E8B7D", "#C85A67", "#64748B"
-INK, MUTED = "#0F172A", "#475569"
-CITY_COLORS = ["#355C8C", "#D99B43", "#2E8B7D", "#7C6BAE"]
-FORECAST_LINE = "#B87D28"
+NIGHT, DAY, POS, NEG, NEUTRAL = "#1D4ED8", "#C2710C", "#0B8064", "#C0364E", "#5B6B80"
+INK, MUTED = "#0B1B33", "#42526B"
+CITY_COLORS = ["#1D4ED8", "#C2710C", "#0B8064", "#6D4AD8"]
+FORECAST_LINE = "#B45309"
 CHART_FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
 SERIES_OPTIONS = ["Total", "Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
 CITY_ORDER = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
@@ -217,13 +217,13 @@ def chart_theme(chart):
     return (
         chart.configure_view(strokeWidth=0)
         .configure_axis(
-            gridColor="#E2E8F0", gridDash=[3, 3], domainColor="#CBD5E1", tickColor="#CBD5E1",
-            labelColor="#334155", titleColor="#334155", titleFontWeight=600,
+            gridColor="#DCE5F0", gridDash=[3, 3], domainColor="#B8C4D6", tickColor="#B8C4D6",
+            labelColor="#24364F", titleColor="#1E2A3E", titleFontWeight=600,
             labelFont=CHART_FONT, titleFont=CHART_FONT,
             labelFontSize=12, titleFontSize=12, labelPadding=6, titlePadding=10,
         )
         .configure_legend(
-            labelColor="#334155", titleColor="#334155", labelFont=CHART_FONT, titleFont=CHART_FONT,
+            labelColor="#24364F", titleColor="#1E2A3E", labelFont=CHART_FONT, titleFont=CHART_FONT,
             labelFontSize=12, titleFontSize=12,
         )
     )
@@ -354,7 +354,7 @@ def question_chart(qid: str, qa: dict, answers: dict):
                     axis=alt.Axis(values=[0, 20, 40, 60, 80, 100])),
         )
         bars = base.mark_bar(cornerRadius=4, size=24).encode(
-            color=alt.Color("window:N", scale=alt.Scale(domain=cats, range=[NIGHT, "#CBD5E1"]),
+            color=alt.Color("window:N", scale=alt.Scale(domain=cats, range=[NIGHT, DAY]),
                             legend=None),
             tooltip=[alt.Tooltip("window:N", title="Window"),
                      alt.Tooltip("orders:Q", title="Delivered orders", format=","),
@@ -404,7 +404,7 @@ def question_chart(qid: str, qa: dict, answers: dict):
         bars = base.mark_bar(cornerRadius=4, size=22).encode(
             color=alt.Color("city:N", scale=alt.Scale(
                 domain=cities,
-                range=[NEG if c == worst else "#E2A8B0" for c in cities]), legend=None),
+                range=[NEG if c == worst else "#D9E2F1" for c in cities]), legend=None),
             tooltip=[alt.Tooltip("city:N", title="City"),
                      alt.Tooltip("night_delivered_orders:Q", title="Night orders", format=","),
                      alt.Tooltip("contribution_margin_total:Q", title="Night CM (₹)", format=",.0f"),
@@ -437,7 +437,7 @@ def question_chart(qid: str, qa: dict, answers: dict):
         )
         bars = base.mark_bar(height=42, cornerRadius=4).encode(
             color=alt.Color("segment:N", scale=alt.Scale(
-                domain=segs, range=[POS, "#E2E8F0"]),
+                domain=segs, range=[POS, "#E3EAF4"]),
                 legend=alt.Legend(title=None, orient="top")),
             tooltip=[alt.Tooltip("segment:N", title="Customer group"),
                      alt.Tooltip("customers:Q", title="Customers", format=","),
@@ -447,7 +447,7 @@ def question_chart(qid: str, qa: dict, answers: dict):
             x=alt.X("mid:Q", scale=alt.Scale(domain=[0, 100])),
             text="_label:N",
             color=alt.Color("segment:N", scale=alt.Scale(
-                domain=segs, range=["#FFFFFF", "#334155"]), legend=None),
+                domain=segs, range=["#FFFFFF", "#24364F"]), legend=None),
         )
         return (bars + labels).properties(height=120)
 
@@ -813,67 +813,188 @@ st.markdown(
     """
     <style>
       :root {
-        --ink:#0F172A; --muted:#475569; --line:#E2E8F0;
-        --accent:#355C8C; --accent-soft:#EBF1F8; --surface:#FFFFFF;
+        --ink:#0B1B33; --ink-soft:#24364F; --muted:#42526B; --line:#D8E1EC;
+        --surface:#FFFFFF; --surface-alt:#F6F8FC;
+        --accent:#1D4ED8; --accent-strong:#1A46C2; --accent-soft:#E8EFFF;
+        --pos:#0B8064; --neg:#C0364E; --amber:#C2710C; --violet:#6D4AD8;
+        --kpi-blue:#1D4ED8; --kpi-blue-soft:#E8EFFF; --kpi-blue-label:#1846B5;
+        --kpi-amber:#C2710C; --kpi-amber-soft:#FFF2E0; --kpi-amber-label:#8A5206;
+        --kpi-teal:#0B8064; --kpi-teal-soft:#E4F5F0; --kpi-teal-label:#086B55;
+        --kpi-violet:#6D4AD8; --kpi-violet-soft:#F0EBFF; --kpi-violet-label:#5534B8;
       }
-      .stApp { background:#F8FAFC; color:var(--ink); }
-      .block-container { max-width: 1460px; padding-top: 1.9rem; padding-bottom: 3rem; }
-      [data-testid="stSidebar"] { background:var(--surface); border-right:1px solid var(--line); }
+      .stApp { background: linear-gradient(180deg,#F9FBFF 0%,#F4F7FC 48%,#F6F8FC 100%);
+               color:var(--ink); }
+      .block-container { max-width: 1460px; padding-top: 1.9rem; padding-bottom: 3rem;
+          padding-left: clamp(1.1rem, 3vw, 2.4rem); padding-right: clamp(1.1rem, 3vw, 2.4rem); }
+      div[data-testid="stMainBlockContainer"] > div[data-testid="stVerticalBlock"] { gap: 1.25rem; }
+      div[data-testid="stTabs"] [role="tabpanel"] > div[data-testid="stVerticalBlock"] { gap: 1.15rem; }
+      [data-testid="stSidebar"] { background:var(--surface); border-right:1px solid var(--line);
+          box-shadow: 6px 0 24px rgba(15,23,42,.035); }
+      [data-testid="stSidebar"] div[data-testid="stVerticalBlock"] { gap: 1.15rem; }
+      [data-testid="stSidebar"] label p { font-weight:600; color:var(--ink-soft); }
+      [data-testid="stSidebar"] [data-testid="stCaptionContainer"] { margin-top:-.35rem; }
+      [data-testid="stSidebar"] [data-testid="stButton"] { margin-top:.1rem; }
       [data-testid="stSidebar"] h1 { font-size: 1.4rem !important; font-weight: 700 !important;
-                                     letter-spacing:-.02em; margin-bottom:.1rem; color:var(--ink); }
-      [data-testid="stSidebar"] hr { margin: .85rem 0; }
+          letter-spacing:-.02em; margin-bottom:.1rem; color:var(--ink); }
+      [data-testid="stSidebar"] hr { margin: 1.1rem 0; border-color:var(--line); }
+      [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] strong { color:var(--accent-strong); }
       h1 { font-size: 1.95rem !important; font-weight: 700 !important; letter-spacing: -.025em;
            color: var(--ink); margin-bottom:.15rem; line-height: 1.25; }
       h2, h3 { color: var(--ink) !important; letter-spacing: -.015em; }
-      h3 { font-size: 1.22rem !important; font-weight: 650 !important; margin-top: .55rem !important; }
+      h3 { font-size: 1.22rem !important; font-weight: 650 !important; margin-top: .9rem !important;
+           margin-bottom: .2rem !important; padding-left:.62rem; border-left:4px solid var(--accent);
+           line-height:1.3; }
+      div[data-testid="stTabs"] [role="tabpanel"] h3:first-child { margin-top:.1rem !important; }
       p, li { line-height: 1.55; }
       [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
           color: var(--muted); font-size: .875rem; line-height: 1.5;
       }
-      div[data-testid="stMetric"] { background:var(--surface); border:1px solid var(--line); border-radius:14px;
-          padding:.85rem 1rem .78rem; box-shadow:0 2px 10px rgba(15,23,42,.035); }
-      div[data-testid="stMetricLabel"] p { color:var(--muted) !important; font-size:.82rem !important;
-          font-weight:600 !important; letter-spacing:.01em; }
-      div[data-testid="stMetricValue"] { color:var(--ink) !important; font-size:1.5rem !important;
-          font-weight:700 !important; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-      div[data-testid="stMetricDelta"] { font-size:.82rem !important; font-weight:500 !important; }
-      div[class*="st-key-card_"] { background:var(--surface); border:1px solid var(--line); border-radius:16px;
-          padding:1.05rem 1.15rem 1rem; box-shadow:0 4px 16px rgba(15,23,42,.04); }
-      div[data-testid="stTabs"] [role="tablist"] {
-          gap: 1.75rem; border-bottom: 1px solid var(--line);
-          margin-top: .35rem; margin-bottom: .75rem;
+      .inline-hint { color: var(--muted); font-size: .85rem; line-height: 1.5; }
+
+      /* KPI cards: color-coded accents by position, with clear hover/focus feedback */
+      div[class*="st-key-kpi_row_"] { margin: .05rem 0 .25rem; }
+      div[class*="st-key-kpi_row_"] div[data-testid="stHorizontalBlock"] { gap: 1rem !important; }
+      div[data-testid="stMetric"] {
+          --metric-accent: var(--accent); --metric-soft: var(--accent-soft);
+          --metric-label: var(--accent-strong);
+          display:flex; flex-direction:column; justify-content:center; gap:.3rem;
+          min-height: 7rem; box-sizing:border-box;
+          background: linear-gradient(180deg,var(--metric-soft) 0%,#FFFFFF 42%);
+          border:1px solid var(--line); border-top:3px solid var(--metric-accent);
+          border-radius:14px; padding:.95rem 1.05rem .9rem;
+          box-shadow:0 2px 10px rgba(15,23,42,.045);
+          transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
       }
+      div[data-testid="stMetric"]:hover {
+          border-color:#B7C8EA; border-top-color:var(--metric-accent);
+          box-shadow:0 8px 22px rgba(29,78,216,.12); transform: translateY(-1px);
+      }
+      div[class*="st-key-kpi_row_"] div[data-testid="stHorizontalBlock"] > div:nth-child(4n+1) div[data-testid="stMetric"] {
+          --metric-accent:var(--kpi-blue); --metric-soft:var(--kpi-blue-soft);
+          --metric-label:var(--kpi-blue-label);
+      }
+      div[class*="st-key-kpi_row_"] div[data-testid="stHorizontalBlock"] > div:nth-child(4n+2) div[data-testid="stMetric"] {
+          --metric-accent:var(--kpi-amber); --metric-soft:var(--kpi-amber-soft);
+          --metric-label:var(--kpi-amber-label);
+      }
+      div[class*="st-key-kpi_row_"] div[data-testid="stHorizontalBlock"] > div:nth-child(4n+3) div[data-testid="stMetric"] {
+          --metric-accent:var(--kpi-teal); --metric-soft:var(--kpi-teal-soft);
+          --metric-label:var(--kpi-teal-label);
+      }
+      div[class*="st-key-kpi_row_"] div[data-testid="stHorizontalBlock"] > div:nth-child(4n+4) div[data-testid="stMetric"] {
+          --metric-accent:var(--kpi-violet); --metric-soft:var(--kpi-violet-soft);
+          --metric-label:var(--kpi-violet-label);
+      }
+      div[data-testid="stMetricLabel"] p { color: var(--metric-label) !important;
+          font-size:.82rem !important; font-weight:700 !important; letter-spacing:.01em;
+          line-height:1.35 !important; }
+      div[data-testid="stMetricValue"] { color: var(--ink) !important; font-size:1.5rem !important;
+          font-weight:700 !important; letter-spacing:-.02em; font-variant-numeric:tabular-nums;
+          white-space:normal; overflow-wrap:anywhere; line-height:1.25; }
+      div[data-testid="stMetricDelta"] { font-size:.82rem !important; font-weight:600 !important;
+          line-height:1.35; }
+
+      /* Cards, navigation, expanders and controls */
+      div[class*="st-key-card_"] { background:var(--surface); border:1px solid var(--line);
+          border-radius:16px; padding:1.25rem 1.35rem 1.2rem;
+          box-shadow:0 4px 16px rgba(15,23,42,.045);
+          transition: border-color .18s ease, box-shadow .18s ease; }
+      div[class*="st-key-card_"] div[data-testid="stVerticalBlock"] { gap: .95rem; }
+      div[class*="st-key-card_"]:hover { border-color:#C3D1EC;
+          box-shadow:0 7px 22px rgba(29,78,216,.075); }
+      /* Top navigation: plain, generously spaced tabs with a clear active underline */
+      div[data-testid="stTabs"] [role="tablist"] {
+          display: flex; flex-wrap: wrap; align-items: center; gap: 2.25rem;
+          width: 100%; max-width: 100%; background: transparent;
+          border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+          padding: 0; margin: .25rem 0 1.25rem; box-shadow: none;
+      }
+      div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+      div[data-testid="stTabs"] [data-baseweb="tab-border"] { display:none !important; }
       div[data-testid="stTabs"] button[role="tab"] {
-          padding: .55rem .15rem; font-weight: 600; font-size: .95rem;
-          color: var(--muted); background: transparent; border-radius: 0;
+          padding: .58rem .1rem .62rem; margin: 0; min-height: 2.35rem; box-sizing: border-box;
+          font-weight: 600; font-size: .96rem; color: var(--muted);
+          background: transparent; border: 0; border-radius: 0;
+          box-shadow: inset 0 -3px 0 transparent;
+          transition: color .15s ease, box-shadow .15s ease;
+      }
+      div[data-testid="stTabs"] button[role="tab"] p,
+      div[data-testid="stTabs"] button[role="tab"] span { color: inherit; }
+      div[data-testid="stTabs"] button[role="tab"]:hover {
+          color: var(--accent); background: transparent;
+          box-shadow: inset 0 -3px 0 #BFD0F5;
       }
       div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-          color: var(--accent);
+          color: var(--accent); background: transparent;
+          box-shadow: inset 0 -3px 0 var(--accent);
       }
-      div[data-testid="stTabs"] button[role="tab"]:hover {
-          color: var(--accent);
+      div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+      div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] span {
+          color: var(--accent) !important;
       }
+      div[data-testid="stTabs"] [role="tabpanel"] { padding-top: .1rem; }
       div[data-testid="stExpander"] { border:1px solid var(--line); border-radius:12px;
-          background:rgba(255,255,255,.88); }
-      div[data-testid="stExpander"] summary { font-weight:600; color:#334155; font-size:.92rem; }
+          background:#FFFFFF; overflow:hidden;
+          transition: border-color .15s ease, box-shadow .15s ease; }
+      div[data-testid="stExpander"]:hover { border-color:#B7C8EA;
+          box-shadow:0 2px 10px rgba(29,78,216,.06); }
+      div[data-testid="stExpander"] summary { font-weight:600; color:var(--ink-soft);
+          font-size:.92rem; }
+      div[data-testid="stExpander"] summary:hover { color: var(--accent); }
+      div[data-testid="stSidebar"] div[data-testid="stExpander"] { background:#F8FAFF; }
+      div[data-testid="stPills"] button, div[data-testid="stSegmentedControl"] button {
+          transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+      }
       div[data-testid="stPills"] button { border-radius:999px !important; }
-      .stButton > button, button[data-testid="stBaseButton-secondaryFormSubmit"] {
-          border-radius:10px; font-weight:600; }
-      div[data-testid="stSidebar"] div[data-testid="stExpander"] { background:#F8FAFC; }
+      div[data-testid="stPills"] button:hover, div[data-testid="stSegmentedControl"] button:hover {
+          border-color:#8FAEEA !important; box-shadow:0 1px 6px rgba(29,78,216,.10);
+      }
+      div[data-testid="stButton"] button, div[data-testid="stDownloadButton"] button {
+          border-radius:10px; font-weight:600;
+          transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+      }
+      button[data-testid^="stBaseButton-secondary"]:hover {
+          border-color: var(--accent) !important; color: var(--accent) !important;
+          background: var(--accent-soft) !important; box-shadow:0 2px 8px rgba(29,78,216,.12);
+      }
+      div[data-baseweb="select"] > div, div[data-baseweb="input"] {
+          transition: border-color .15s ease, box-shadow .15s ease;
+      }
+      div[data-baseweb="select"] > div:hover, div[data-baseweb="input"]:hover {
+          border-color:#8FAEEA !important;
+      }
+      div[data-baseweb="select"] > div:focus-within, div[data-baseweb="input"]:focus-within {
+          border-color: var(--accent) !important; box-shadow:0 0 0 3px rgba(29,78,216,.15) !important;
+      }
       div[data-testid="stForm"] { border:1px solid var(--line); border-radius:14px;
-          padding:1rem 1rem .85rem; background:#F8FAFC; }
+          padding:1rem 1rem .85rem; background:#F8FAFF; }
+      div[data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:12px;
+          overflow:hidden; background:#FFFFFF; box-shadow:0 1px 3px rgba(15,23,42,.04); }
+      a, button, summary, [role="tab"] { -webkit-tap-highlight-color: transparent; }
+      a:focus-visible, button:focus-visible, summary:focus-visible, [role="tab"]:focus-visible {
+          outline:2px solid var(--accent) !important; outline-offset:2px;
+      }
       .question-hero { display:flex; gap:.65rem; align-items:flex-start; margin:.15rem 0 .5rem; }
-      .question-badge { background:var(--accent-soft); color:var(--accent); border:1px solid #C8D9EC;
-          border-radius:9px; font-weight:700; font-size:.82rem; padding:.22rem .55rem; letter-spacing:.02em;
-          white-space:nowrap; margin-top:.12rem; }
+      .question-badge { background:linear-gradient(135deg,#1D4ED8 0%,#2563EB 100%); color:#FFFFFF;
+          border:1px solid #1A46C2; border-radius:9px; font-weight:700; font-size:.82rem;
+          padding:.22rem .58rem; letter-spacing:.02em; white-space:nowrap; margin-top:.12rem;
+          box-shadow:0 1px 4px rgba(29,78,216,.24); }
       .question-title { font-size:1.12rem; font-weight:700; color:var(--ink); line-height:1.4;
           letter-spacing:-.015em; }
       .question-text { color:var(--muted); font-size:.92rem; line-height:1.55; margin:0 0 .7rem; }
-      .scope-strip { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; background:var(--surface);
-          border:1px solid var(--line); border-radius:11px; padding:.55rem .8rem; margin:.15rem 0 .8rem;
-          color:var(--muted); font-size:.86rem; }
+      .scope-strip { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center;
+          background:linear-gradient(90deg,#FFFFFF 0%,#EEF4FF 100%);
+          border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:11px;
+          padding:.55rem .8rem; margin:.15rem 0 .8rem; color:var(--muted); font-size:.86rem;
+          box-shadow:0 2px 8px rgba(15,23,42,.035); }
       .scope-strip b { color:var(--ink); font-weight:600; }
       hr { border-color:var(--line); }
+      @media (max-width: 900px) {
+        div[data-testid="stTabs"] [role="tablist"] { gap: 1.25rem; }
+        div[data-testid="stTabs"] button[role="tab"] { padding: .55rem .05rem .6rem; }
+        div[class*="st-key-kpi_row_"] div[data-testid="stHorizontalBlock"] { gap:.75rem !important; }
+        div[data-testid="stMetric"] { min-height: 6.2rem; }
+      }
     </style>
     """,
     unsafe_allow_html=True,
@@ -1018,31 +1139,34 @@ with tabs[0]:
         st.warning(gap_notice)
     st.caption("Live KPIs update with the sidebar slice · hover the ⓘ on a card for its definition.")
 
-    r1 = st.columns(4)
-    r1[0].metric("Delivered orders", f"{int(k['delivered_orders'] or 0):,}",
-                 help="Cleaned, delivered orders in the active slice.")
-    r1[1].metric("Net GMV", money_text(k["net_gmv"]),
-                 help="Delivered GMV plus refund rows (net of refunds).")
-    r1[2].metric("AOV", money_text(k["aov"]),
-                 help="Average delivered order value (GMV).")
-    r1[3].metric("Night share", pct_text(k["night_share_pct"]),
-                 help="Night delivered orders (00:00–03:59 IST) as % of delivered orders in the slice.")
-    r2 = st.columns(4)
-    r2[0].metric("Variable CM / order", money_text(var_cm_order, 2, signed=True),
-                 help=VARIABLE_CM_HELP)
-    r2[1].metric("Fully loaded CM / order", money_text(fully_loaded_cm_order, 2, signed=True),
-                 help=FULLY_LOADED_CM_HELP)
-    r2[2].metric("Repeat rate (slice)", pct_text(rr["repeat_rate_pct"]),
-                 help="Customers with 2+ delivered orders of any time of day in the active slice, "
-                      "as % of customers with 1+.")
-    r2[3].metric("Night repeat rate", pct_text(rr_night["repeat_rate_pct"]),
-                 help="Customers with 2+ delivered night orders (00:00–03:59 IST) in the active slice, "
-                      "as % of night customers; matches Q8 at default filters.")
-    r3 = st.columns(4)
-    r3[0].metric("On-time %", pct_text(k["on_time_pct"]),
-                 help="Delivered within promised minutes, as % of delivered orders.")
-    r3[1].metric("Refund rate", pct_text(k["refund_rate_pct"]),
-                 help="Refunded GMV as % of delivered GMV.")
+    with st.container(key="kpi_row_volume"):
+        r1 = st.columns(4, gap="medium")
+        r1[0].metric("Delivered orders", f"{int(k['delivered_orders'] or 0):,}",
+                     help="Cleaned, delivered orders in the active slice.")
+        r1[1].metric("Net GMV", money_text(k["net_gmv"]),
+                     help="Delivered GMV plus refund rows (net of refunds).")
+        r1[2].metric("AOV", money_text(k["aov"]),
+                     help="Average delivered order value (GMV).")
+        r1[3].metric("Night share", pct_text(k["night_share_pct"]),
+                     help="Night delivered orders (00:00–03:59 IST) as % of delivered orders in the slice.")
+    with st.container(key="kpi_row_unit"):
+        r2 = st.columns(4, gap="medium")
+        r2[0].metric("Variable CM / order", money_text(var_cm_order, 2, signed=True),
+                     help=VARIABLE_CM_HELP)
+        r2[1].metric("Fully loaded CM / order", money_text(fully_loaded_cm_order, 2, signed=True),
+                     help=FULLY_LOADED_CM_HELP)
+        r2[2].metric("Repeat rate (slice)", pct_text(rr["repeat_rate_pct"]),
+                     help="Customers with 2+ delivered orders of any time of day in the active slice, "
+                          "as % of customers with 1+.")
+        r2[3].metric("Night repeat rate", pct_text(rr_night["repeat_rate_pct"]),
+                     help="Customers with 2+ delivered night orders (00:00–03:59 IST) in the active slice, "
+                          "as % of night customers; matches Q8 at default filters.")
+    with st.container(key="kpi_row_quality"):
+        r3 = st.columns(4, gap="medium")
+        r3[0].metric("On-time %", pct_text(k["on_time_pct"]),
+                     help="Delivered within promised minutes, as % of delivered orders.")
+        r3[1].metric("Refund rate", pct_text(k["refund_rate_pct"]),
+                     help="Refunded GMV as % of delivered GMV.")
 
     if scope_meta["includes_night"]:
         store_nights = int(scope_meta["stores"]) * int(scope_meta["nights"])
@@ -1061,7 +1185,7 @@ with tabs[0]:
         alloc_caption = "Day-only band: the fixed night-store pool is excluded (₹0 allocated)."
     st.caption(alloc_caption)
 
-    st.space("small")
+    st.space("medium")
     st.subheader("Trends & margin")
     left, right = st.columns([1.15, 1], gap="large")
     with left:
@@ -1125,10 +1249,10 @@ with tabs[0]:
 
     with right:
         with st.container(border=True, key="card_waterfall"):
-            wh_l, wh_r = st.columns([1.5, 1], vertical_alignment="bottom")
+            wh_l, wh_r = st.columns([1.9, 1], gap="medium", vertical_alignment="bottom")
             wh_l.markdown(
                 f"**Margin waterfall** &nbsp; {scope_badge('canonical')}  \n"
-                "<span style='color:#475569;font-size:.85rem'>₹ per delivered order · full-sample canonical · "
+                "<span class='inline-hint'>₹ per delivered order · full-sample canonical · "
                 "sidebar filters do not apply</span>",
                 unsafe_allow_html=True,
             )
@@ -1166,7 +1290,7 @@ with tabs[0]:
                         f"over {econ['store_night_spine']['spine_rows']} store-nights."
                     )
 
-    st.space("small")
+    st.space("medium")
     st.markdown(f"### CFO what-if lab &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
     st.caption("Sidebar filters do not apply · adjust the footprint and pricing levers against the "
                "canonical full-sample night baseline.")
@@ -1179,15 +1303,15 @@ with tabs[0]:
             preset = preset or "Status Quo (16)"
             seed = PRESETS[preset]
             st.caption("Active night stores per city (0–4)")
-            p1, p2 = st.columns(2)
-            p3, p4 = st.columns(2)
+            p1, p2 = st.columns(2, gap="medium")
+            p3, p4 = st.columns(2, gap="medium")
             stores_input: dict[str, int] = {}
             stores_input["Bengaluru"] = p1.slider("Bengaluru", 0, 4, seed["Bengaluru"], key=f"st_blr_{preset}")
             stores_input["Mumbai"] = p2.slider("Mumbai", 0, 4, seed["Mumbai"], key=f"st_mum_{preset}")
             stores_input["Gurugram"] = p3.slider("Gurugram", 0, 4, seed["Gurugram"], key=f"st_gur_{preset}")
             stores_input["Hyderabad"] = p4.slider("Hyderabad", 0, 4, seed["Hyderabad"], key=f"st_hyd_{preset}")
             st.caption("Pricing & demand")
-            s1, s2 = st.columns(2)
+            s1, s2 = st.columns(2, gap="medium")
             target_aov = s1.slider("Target AOV (₹)", 450, 650, 475, step=5, key="cfo_aov")
             delivery_fee = s2.slider("Delivery fee (₹)", 0.0, 50.0, 11.58, step=0.5, key="cfo_fee")
             retention = st.slider("Demand retention when consolidating (%)", 50, 100, 100, step=5,
@@ -1197,18 +1321,19 @@ with tabs[0]:
         if econ.get("by_city_night") and econ.get("breakeven_by_city"):
             sim = simulate_footprint(econ, stores_input, target_aov=target_aov,
                                      delivery_fee=delivery_fee, retention_pct=retention)
-            m1, m2 = st.columns(2)
-            m1.metric("Projected Night CM", money_text(sim["projected_cm"], signed=True),
-                      delta=f"{sim['delta_vs_baseline']:+,.0f} vs baseline")
-            m2.metric("Projected CM / order", money_text(sim["projected_cm_per_order"], 2, signed=True),
-                      delta=f"{sim['projected_cm_per_order'] - sim['baseline_cm_per_order']:+.2f} vs baseline")
-            m3, m4 = st.columns(2)
-            m3.metric("Fixed store cost saved", money_text(sim["fixed_cost_saved"]),
-                      delta=f"active stores: {sim['active_stores']}/16")
-            m4.metric("Break-even status", "Profit" if sim["profitable"] else "Loss",
-                      delta=f"orders retained: {sim['projected_orders']:,.0f} / {sim['baseline_orders']:,}",
-                      delta_color="normal" if sim["profitable"] else "inverse",
-                      help="Profit when projected night contribution margin is zero or positive.")
+            with st.container(key="kpi_row_cfo"):
+                m1, m2 = st.columns(2, gap="medium")
+                m1.metric("Projected Night CM", money_text(sim["projected_cm"], signed=True),
+                          delta=f"{sim['delta_vs_baseline']:+,.0f} vs baseline")
+                m2.metric("Projected CM / order", money_text(sim["projected_cm_per_order"], 2, signed=True),
+                          delta=f"{sim['projected_cm_per_order'] - sim['baseline_cm_per_order']:+.2f} vs baseline")
+                m3, m4 = st.columns(2, gap="medium")
+                m3.metric("Fixed store cost saved", money_text(sim["fixed_cost_saved"]),
+                          delta=f"active stores: {sim['active_stores']}/16")
+                m4.metric("Break-even status", "Profit" if sim["profitable"] else "Loss",
+                          delta=f"orders retained: {sim['projected_orders']:,.0f} / {sim['baseline_orders']:,}",
+                          delta_color="normal" if sim["profitable"] else "inverse",
+                          help="Profit when projected night contribution margin is zero or positive.")
             with st.container(border=True, key="card_cfo_scenario"):
                 st.markdown("**Scenario vs baseline**")
                 before_after = pd.DataFrame([
@@ -1233,13 +1358,13 @@ with tabs[0]:
                            "Target AOV scales the 22% net goods margin after city discount/refund rates; the "
                            "delivery fee adds per order.")
 
-    st.space("small")
+    st.space("medium")
     st.markdown(f"### City economics &nbsp; {scope_badge('live')}", unsafe_allow_html=True)
     with st.container(border=True, key="card_city_trend"):
-        head_l, head_r = st.columns([3, 1], vertical_alignment="bottom")
+        head_l, head_r = st.columns([2.5, 1], gap="medium", vertical_alignment="bottom")
         head_l.markdown(
             f"**Daily delivered orders by city** &nbsp; {scope_badge('live')}  \n"
-            "<span style='color:#475569;font-size:.85rem'>Live slice · click a city to filter · hover for values</span>",
+            "<span class='inline-hint'>Live slice · click a city to filter · hover for values</span>",
             unsafe_allow_html=True,
         )
         cs = city_daily_cached(city, weeks, band, group, db_mtime)
@@ -1368,7 +1493,7 @@ with tabs[0]:
                                      "Break-even fee (₹)", format="%.2f"),
                              })
 
-    st.space("small")
+    st.space("medium")
     st.markdown(f"### Business questions &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
     with st.container(border=True, key="card_questions"):
         st.caption("Canonical full-sample since-launch answers (weeks 9–16); sidebar filters do not change "
@@ -1420,22 +1545,23 @@ with tabs[1]:
                "weeks/group do not restrict the ITT.")
     if exp:
         itt = exp["itt"]
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Frequency lift", f"{itt['frequency']['lift_pct']:+.2f}%",
-                  delta=f"treat {itt['frequency']['treat_mean']:.4f} vs control {itt['frequency']['control_mean']:.4f}",
-                  help="Night orders per assigned user, free_delivery vs control (ITT).")
-        c2.metric("Conversion lift", f"{itt['conversion']['lift_pct']:+.2f}%",
-                  delta=f"{itt['conversion']['treat_pct']:.2f}% vs {itt['conversion']['control_pct']:.2f}%",
-                  help="Share of assigned users placing at least one order.")
-        c3.metric("AOV difference", f"₹{itt['aov']['treat_mean'] - itt['aov']['control_mean']:+.2f}",
-                  delta=f"p={itt['aov']['welch']['p']:.3f}", help="Welch test on delivered order value.")
-        c4.metric("Fully loaded CM / user",
-                  money_text(itt['contribution_margin_per_user']['diff'], 2, signed=True),
-                  delta=f"treat ₹{itt['contribution_margin_per_user']['treat_mean']:.2f} vs "
-                        f"control ₹{itt['contribution_margin_per_user']['control_mean']:.2f}",
-                  delta_color="inverse",
-                  help="Contribution margin per assigned user including the fixed night-store "
-                       f"allocation (₹{itt.get('store_alloc_per_order_inr', 0.0):.2f}/order).")
+        with st.container(key="kpi_row_experiment"):
+            c1, c2, c3, c4 = st.columns(4, gap="medium")
+            c1.metric("Frequency lift", f"{itt['frequency']['lift_pct']:+.2f}%",
+                      delta=f"treat {itt['frequency']['treat_mean']:.4f} vs control {itt['frequency']['control_mean']:.4f}",
+                      help="Night orders per assigned user, free_delivery vs control (ITT).")
+            c2.metric("Conversion lift", f"{itt['conversion']['lift_pct']:+.2f}%",
+                      delta=f"{itt['conversion']['treat_pct']:.2f}% vs {itt['conversion']['control_pct']:.2f}%",
+                      help="Share of assigned users placing at least one order.")
+            c3.metric("AOV difference", f"₹{itt['aov']['treat_mean'] - itt['aov']['control_mean']:+.2f}",
+                      delta=f"p={itt['aov']['welch']['p']:.3f}", help="Welch test on delivered order value.")
+            c4.metric("Fully loaded CM / user",
+                      money_text(itt['contribution_margin_per_user']['diff'], 2, signed=True),
+                      delta=f"treat ₹{itt['contribution_margin_per_user']['treat_mean']:.2f} vs "
+                            f"control ₹{itt['contribution_margin_per_user']['control_mean']:.2f}",
+                      delta_color="inverse",
+                      help="Contribution margin per assigned user including the fixed night-store "
+                           f"allocation (₹{itt.get('store_alloc_per_order_inr', 0.0):.2f}/order).")
         vcm = itt.get("variable_cm_per_user")
         if vcm:
             st.caption(
@@ -1444,6 +1570,7 @@ with tabs[1]:
                 f"(includes the committed fixed-store allocation of ₹{itt.get('store_alloc_per_order_inr', 0.0):.2f}/order)."
             )
 
+        st.space("small")
         left, right = st.columns([1.15, 1], gap="large")
         with left:
             with st.container(border=True, key="card_novelty"):
@@ -1477,7 +1604,7 @@ with tabs[1]:
                     nlayers.append(nbase.mark_point(size=65, filled=True, color=NIGHT).encode(
                         y="lift_pct:Q", tooltip=tip_cols).add_params(nearest))
                     nlayers.append(alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(
-                        strokeDash=[4, 4], color="#94A3B8").encode(y="y:Q"))
+                        strokeDash=[4, 4], color=NEUTRAL).encode(y="y:Q"))
                     nlayers.append(alt.Chart(wdf).mark_rule(color=NEUTRAL, strokeDash=[4, 4]).encode(
                         x="week:O",
                         opacity=alt.condition(nearest, alt.value(0.75), alt.value(0)),
@@ -1518,7 +1645,7 @@ with tabs[1]:
                     st.dataframe(wdf[show_cols], hide_index=True, width="stretch")
         with right:
             with st.container(border=True, key="card_subgroups"):
-                sh_l, sh_r = st.columns([1.2, 1], vertical_alignment="bottom")
+                sh_l, sh_r = st.columns([1.7, 1], gap="medium", vertical_alignment="bottom")
                 sh_l.markdown(f"**Subgroup frequency lift** &nbsp; {scope_badge('canonical')}",
                               unsafe_allow_html=True)
                 with sh_r:
@@ -1549,7 +1676,7 @@ with tabs[1]:
                     slayers.append(alt.Chart(pd.DataFrame({"x": [overall_lift]})).mark_rule(
                         color=NIGHT, strokeDash=[5, 5]).encode(x="x:Q"))
                 slayers.append(alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(
-                    strokeDash=[3, 3], color="#94A3B8").encode(x="x:Q"))
+                    strokeDash=[3, 3], color=NEUTRAL).encode(x="x:Q"))
                 st.altair_chart(chart_theme(alt.layer(*slayers).add_params(shover).properties(height=265)),
                                 width="stretch")
                 hint = "Hover a row for estimates and CI."
@@ -1567,20 +1694,21 @@ with tabs[1]:
             st.dataframe(aat[["covariate", "test", "stat", "p", "mean_treat", "mean_control", "pass_p_gt_0.05"]],
                          hide_index=True, width="stretch")
 
-    st.space("small")
+    st.space("medium")
     st.subheader("Daytime halo & cannibalisation")
     if halo:
         d = halo["did"]
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Daytime orders DiD", f"{d['day_orders']['did_coef']:+.4f}",
-                  delta=f"p={d['day_orders']['did_p']:.3f}",
-                  help="Experimental difference-in-differences coefficient on daytime orders.")
-        c2.metric("Daytime GMV DiD", f"₹{d['day_gmv']['did_coef']:+.2f}",
-                  delta=f"p={d['day_gmv']['did_p']:.3f}",
-                  help="Difference-in-differences on daytime GMV; read alongside robustness checks.")
-        c3.metric("PSM ATT (day orders/user)", f"{halo['psm']['att']['att_post_day_orders']:+.3f}",
-                  delta=f"p={halo['psm']['att']['p']:.3f}",
-                  help="Observational matched contrast alongside the randomised DiD.")
+        with st.container(key="kpi_row_halo"):
+            c1, c2, c3 = st.columns(3, gap="medium")
+            c1.metric("Daytime orders DiD", f"{d['day_orders']['did_coef']:+.4f}",
+                      delta=f"p={d['day_orders']['did_p']:.3f}",
+                      help="Experimental difference-in-differences coefficient on daytime orders.")
+            c2.metric("Daytime GMV DiD", f"₹{d['day_gmv']['did_coef']:+.2f}",
+                      delta=f"p={d['day_gmv']['did_p']:.3f}",
+                      help="Difference-in-differences on daytime GMV; read alongside robustness checks.")
+            c3.metric("PSM ATT (day orders/user)", f"{halo['psm']['att']['att_post_day_orders']:+.3f}",
+                      delta=f"p={halo['psm']['att']['p']:.3f}",
+                      help="Observational matched contrast alongside the randomised DiD.")
         st.caption("Hover the ⓘ icons for test definitions.")
         with st.expander("Halo test notes"):
             st.markdown(
@@ -1602,20 +1730,21 @@ with tabs[2]:
         fw["model"] = fw["series"].map(fc["selected_model_per_series"])
         tot = fw[fw["series"] == "Total"].iloc[0]
         coh = fc.get("coherence") or {}
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Total 4-week forecast", f"{tot['yhat_4wk']:,.0f}",
-                  delta=f"{tot['vs_last_4wk_pct']:+.2f}% vs last 4 weeks")
-        if coh:
-            c2.metric("Bottom-up city sum", f"{coh['city_sum_yhat_4wk']:,.1f}",
-                      delta=f"{coh['gap_orders']:+,.2f} vs independent Total", delta_color="off",
-                      help="Sum of the four city forecasts; the independent aggregate Total model is not "
-                           "constrained to equal this sum.")
-        else:
-            c2.metric("Bottom-up city sum", "—", delta="coherence unavailable", delta_color="off")
-        c3.metric("95% prediction interval", f"{tot['lo95_4wk']:,.0f} – {tot['hi95_4wk']:,.0f}",
-                  help="Conformal interval from rolling-origin backtest residuals.")
-        c4.metric("Total-series backtest WAPE", f"{fc['total_series_4wk'][0]['WAPE_pct']:.2f}%",
-                  delta=f"best: {fc['total_series_4wk'][0]['model']}", delta_color="off")
+        with st.container(key="kpi_row_forecast"):
+            c1, c2, c3, c4 = st.columns(4, gap="medium")
+            c1.metric("Total 4-week forecast", f"{tot['yhat_4wk']:,.0f}",
+                      delta=f"{tot['vs_last_4wk_pct']:+.2f}% vs last 4 weeks")
+            if coh:
+                c2.metric("Bottom-up city sum", f"{coh['city_sum_yhat_4wk']:,.1f}",
+                          delta=f"{coh['gap_orders']:+,.2f} vs independent Total", delta_color="off",
+                          help="Sum of the four city forecasts; the independent aggregate Total model is not "
+                               "constrained to equal this sum.")
+            else:
+                c2.metric("Bottom-up city sum", "—", delta="coherence unavailable", delta_color="off")
+            c3.metric("95% prediction interval", f"{tot['lo95_4wk']:,.0f} – {tot['hi95_4wk']:,.0f}",
+                      help="Conformal interval from rolling-origin backtest residuals.")
+            c4.metric("Total-series backtest WAPE", f"{fc['total_series_4wk'][0]['WAPE_pct']:.2f}%",
+                      delta=f"best: {fc['total_series_4wk'][0]['model']}", delta_color="off")
         if coh:
             st.caption(
                 f"Forecast coherence: independent aggregate Total {coh['total_yhat_4wk']:,.1f} vs "
@@ -1623,10 +1752,12 @@ with tabs[2]:
                 f"{coh['gap_orders']:+,.2f} orders ({coh['gap_pct_of_total']:+.2f}% of Total). "
                 "Each series selects its own model; Total is not constrained to equal the city sum."
             )
+        st.space("small")
         default_series = city if city != "All" else "Total"
         with st.container(border=True, key="card_forecast_controls"):
             st.markdown(f"**Forecast controls** &nbsp; {scope_badge('canonical')}", unsafe_allow_html=True)
-            fcol1, fcol2, fcol3, fcol4, fcol5 = st.columns([1.4, 1.15, .7, .7, 1.1],
+            fcol1, fcol2, fcol3, fcol4, fcol5 = st.columns([1.4, 1.1, .8, .8, 1.2],
+                                                             gap="medium",
                                                              vertical_alignment="bottom")
             with fcol1:
                 series = st.selectbox("Series", SERIES_OPTIONS, index=SERIES_OPTIONS.index(default_series),
@@ -1690,6 +1821,7 @@ with tabs[2]:
             else:
                 st.caption("No forecast rows for this series.")
 
+        st.space("small")
         left, right = st.columns([1.15, 1], gap="large")
         with left:
             if coh:
@@ -1768,7 +1900,7 @@ with tabs[3]:
                     "Run `python -m nightowl.nl2sql` with an API key for a live benchmark.")
         st.markdown(
             f"**Latest benchmark scorecard** &nbsp; {scope_badge('canonical')}  \n"
-            f"<span style='color:#475569;font-size:.85rem'>{html_escape(str(mode_label))} · "
+            f"<span class='inline-hint'>{html_escape(str(mode_label))} · "
             f"{html_escape(str(summary.get('model', '')))} · "
             f"{html_escape(str(summary.get('timestamp_utc', '')))}</span>",
             unsafe_allow_html=True,
@@ -1777,15 +1909,16 @@ with tabs[3]:
         def _rate_text(v) -> str:
             return f"{float(v):.1f}%" if v is not None else "—"
 
-        s1, s2, s3, s4, s5 = st.columns(5)
-        s1.metric("Execution success", _rate_text(summary.get("execution_success_rate_pct")),
-                  help=f"{summary.get('n_questions', 0)} gold questions executed in the read-only sandbox.")
-        s2.metric("Exact match", _rate_text(summary.get("exact_match_rate_pct")),
-                  help="All gold questions: alias-aware, row-order-insensitive exact match.")
-        s3.metric("Official Q1–Q12", _rate_text(summary.get("official_12_match_rate_pct")))
-        s4.metric("Adversarial", _rate_text(summary.get("adversarial_match_rate_pct")))
-        lat = summary.get("mean_latency_ms")
-        s5.metric("Mean latency", f"{float(lat):,.0f} ms" if lat is not None else "—")
+        with st.container(key="kpi_row_benchmark"):
+            s1, s2, s3, s4, s5 = st.columns(5, gap="medium")
+            s1.metric("Execution success", _rate_text(summary.get("execution_success_rate_pct")),
+                      help=f"{summary.get('n_questions', 0)} gold questions executed in the read-only sandbox.")
+            s2.metric("Exact match", _rate_text(summary.get("exact_match_rate_pct")),
+                      help="All gold questions: alias-aware, row-order-insensitive exact match.")
+            s3.metric("Official Q1–Q12", _rate_text(summary.get("official_12_match_rate_pct")))
+            s4.metric("Adversarial", _rate_text(summary.get("adversarial_match_rate_pct")))
+            lat = summary.get("mean_latency_ms")
+            s5.metric("Mean latency", f"{float(lat):,.0f} ms" if lat is not None else "—")
         nl_df = pd.DataFrame(nl.get("results") or [])
         with st.expander(f"Per-question benchmark results · {summary.get('n_questions', len(nl_df))} questions",
                          expanded=False):
@@ -1797,6 +1930,7 @@ with tabs[3]:
         st.info("No live benchmark shipped; run `python -m nightowl.nl2sql` with GEMINI_API_KEY / "
                 "GOOGLE_API_KEY to generate `results/nl2sql.json` and `reports/nl2sql.md`.")
 
+    st.space("small")
     api_key = active_key
 
     quick_picks = {
@@ -1849,11 +1983,12 @@ with tabs[3]:
                                 if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])]
                 if len(df) == 1 and numeric_cols:
                     st.markdown("**Result summary**")
-                    for start in range(0, len(numeric_cols), 4):
-                        chunk = numeric_cols[start:start + 4]
-                        slots = st.columns(len(chunk))
-                        for slot, col in zip(slots, chunk):
-                            slot.metric(column_label(col), format_result_value(col, df.iloc[0][col]))
+                    with st.container(key="kpi_row_ask"):
+                        for start in range(0, len(numeric_cols), 4):
+                            chunk = numeric_cols[start:start + 4]
+                            slots = st.columns(len(chunk), gap="medium")
+                            for slot, col in zip(slots, chunk):
+                                slot.metric(column_label(col), format_result_value(col, df.iloc[0][col]))
                 elif 2 <= len(df) <= 30 and numeric_cols:
                     plot, x_col, metric_choices, temporal = prepare_result_frame(df)
                     if x_col and metric_choices:
@@ -1878,8 +2013,9 @@ with tabs[3]:
 
     hist = st.session_state.get("nl_history") or []
     if hist:
+        st.space("small")
         with st.container(border=True, key="card_nl_history"):
-            hh_l, hh_r = st.columns([4, 1], vertical_alignment="bottom")
+            hh_l, hh_r = st.columns([3.5, 1], gap="medium", vertical_alignment="bottom")
             hh_l.markdown(f"**Session history** · last {len(hist)} question(s)")
             hh_r.button("Clear history", key="clear_nl_history", on_click=clear_nl_history)
             for idx, h in enumerate(reversed(hist)):
