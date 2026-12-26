@@ -6,7 +6,6 @@ Outputs: results/answers.json, reports/answer_table.md
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 
@@ -15,13 +14,10 @@ import pandas as pd
 
 from . import cli
 from .config import (
-    DUCKDB_PATH,
-    NIGHT_HOURS,
     ORDERS_PARQUET,
     RAW_DIR,
     REPORTS,
     RESULTS,
-    ROOT,
     SQL_DIR,
     connect,
     load_costs,

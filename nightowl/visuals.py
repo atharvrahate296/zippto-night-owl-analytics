@@ -1,4 +1,4 @@
-﻿"""Generate six static executive charts from results/* into figures/*.png.
+"""Generate six static executive charts from results/* into figures/*.png.
 
 Run: python -m nightowl.visuals
 Outputs: figures/01_margin_waterfall.png .. 06_forecast_fan.png (300 DPI)

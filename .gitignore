@@ -18,7 +18,6 @@ data/processed/
 .streamlit/*
 !.streamlit/config.toml
 secrets.toml
-.github/workflows
 
 # OS / editor
 .DS_Store

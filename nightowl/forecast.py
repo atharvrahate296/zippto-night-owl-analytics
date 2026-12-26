@@ -6,7 +6,6 @@ Outputs: results/forecast.csv, results/forecast.json, reports/forecast.md
 from __future__ import annotations
 
 import json
-import math
 import sys
 import warnings
 
